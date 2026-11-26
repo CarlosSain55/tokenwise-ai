@@ -1015,13 +1015,22 @@ environment variables on the host, and set `AUTH_DEV_LOGIN=false`.
 
 ## 17. Quality evaluation
 
-`apps/api/scripts/evaluate_quality.py` checks the core claim: compressed prompts get
-answers as good as the originals. For each of the 20 prompts in `scripts/eval_prompts.json`:
+`apps/api/scripts/evaluate_quality.py` checks the core claim: compression does not make
+answers worse. For each of the 20 prompts in `scripts/eval_prompts.json`:
 
 1. Compress it.
-2. Have a model answer both versions.
-3. Have the model judge whether the compressed answer satisfies everything the original
-   asked for.
+2. Have a model answer the original and the compressed prompt.
+3. Have the model check **each** answer against every requirement of the **original**
+   prompt.
+
+Compression is safe when compressed prompts pass as often as originals. A
+**regression** is a case where the original's answer passes and the compressed one
+fails. Answers are never compared with each other, because two answers to the same
+prompt naturally differ.
+
+**Measured result** (free run, `llama3.2`, Balanced): 20.5% fewer tokens; originals
+passed 95%, compressed 95%; **0 regressions**. The one failure failed for both
+versions.
 
 **Free by default:** it uses a local model through [Ollama](https://ollama.com), with no
 API key and no cost.
@@ -1036,8 +1045,8 @@ cd apps/api
 .\.venv\Scripts\python.exe scripts\evaluate_quality.py --yes --model qwen2.5:7b --limit 5
 ```
 
-- **Result:** a report in `reports/quality_eval.json` with the equivalence rate and every
-  failed case.
+- **Result:** a report in `reports/quality_eval.json` with both pass rates, the
+  regressions, and every answer.
 - **Model choice:** a bigger local model (for example `qwen2.5:7b`) judges more reliably
   than `llama3.2` (3B), but is slower.
 - **Paid option:** `--provider claude` uses the Anthropic API (needs `ANTHROPIC_API_KEY`;

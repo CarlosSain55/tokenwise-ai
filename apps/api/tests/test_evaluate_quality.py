@@ -40,7 +40,7 @@ class FakeOllama(BaseHTTPRequestHandler):
             self._send(404, {"error": "model not found"})
             return
         if "format" in body:  # judge call
-            content = json.dumps({"equivalent": True, "missing_or_changed": ""})
+            content = json.dumps({"satisfied": True, "unmet_requirement": ""})
         else:
             content = "An answer."
         self._send(200, {"message": {"role": "assistant", "content": content}})
@@ -56,7 +56,7 @@ def ollama_url():
     server.shutdown()
 
 
-def test_ollama_run_reports_equivalence(ollama_url):
+def test_ollama_run_judges_both_answers_against_original(ollama_url):
     provider = evaluate.OllamaProvider("llama3.2", base_url=ollama_url)
     provider.check()
     cases = evaluate.build_cases("balanced", limit=2)
@@ -64,10 +64,17 @@ def test_ollama_run_reports_equivalence(ollama_url):
 
     summary = report["summary"]
     assert summary["changed"] == 2
-    assert summary["equivalence_rate_percentage"] == 100.0
-    # 2 answers + 1 judge per changed prompt; judge requests JSON with a schema.
-    assert len(FakeOllama.requests) == 6
-    assert sum("format" in r for r in FakeOllama.requests) == 2
+    assert summary["original_pass_rate"] == summary["compressed_pass_rate"] == 100.0
+    assert summary["regressions"] == 0
+    # 2 answers + 2 checks per changed prompt; checks request JSON with a schema.
+    assert len(FakeOllama.requests) == 8
+    judged = [r for r in FakeOllama.requests if "format" in r]
+    assert len(judged) == 4
+    # Both answers are judged against the ORIGINAL prompt, never the compressed one.
+    originals = [case["prompt"] for case in cases]
+    for request in judged:
+        content = request["messages"][-1]["content"]
+        assert any(f"REQUEST:\n{original}" in content for original in originals)
     assert all(r["stream"] is False for r in FakeOllama.requests)
 
 
@@ -86,10 +93,10 @@ def test_unreachable_ollama_gives_install_hint():
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ('{"equivalent": true, "missing_or_changed": ""}', True),
-        ('Sure! {"equivalent": false, "missing_or_changed": "No table."} Done.', False),
+        ('{"satisfied": true, "unmet_requirement": ""}', True),
+        ('Sure! {"satisfied": false, "unmet_requirement": "No table."} Done.', False),
         ("I think they are the same.", False),
     ],
 )
 def test_parse_verdict_tolerates_chatty_small_models(text, expected):
-    assert evaluate.parse_verdict(text)["equivalent"] is expected
+    assert evaluate.parse_verdict(text)["satisfied"] is expected

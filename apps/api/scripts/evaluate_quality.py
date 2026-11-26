@@ -1,9 +1,13 @@
-"""Does compression change the answers? An LLM-judged evaluation.
+"""Does compression hurt the answers? An LLM-judged evaluation.
 
 For each prompt in eval_prompts.json:
   1. compress it (default level: balanced),
-  2. ask a model to answer the original and the compressed prompt,
-  3. ask the model to judge whether the two answers are equivalent for the user.
+  2. ask a model to answer the ORIGINAL and the COMPRESSED prompt,
+  3. ask the model to check EACH answer against every requirement of the ORIGINAL prompt.
+
+Compression is safe when compressed prompts pass as often as originals. A *regression*
+is a case where the original's answer passes but the compressed one fails. Answers are
+never compared with each other: two answers to the same prompt naturally differ.
 
 Providers:
   ollama  (default, FREE) a local model via Ollama: https://ollama.com
@@ -36,24 +40,27 @@ REPORT = HERE.parent / "reports" / "quality_eval.json"
 DEFAULT_MODELS = {"ollama": "llama3.2", "claude": "claude-opus-5-5"}
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 INSTALL_HINT = "Install Ollama from https://ollama.com and make sure it is running."
+CALLS_PER_CASE = 4  # two answers + two checks
 
 JUDGE_SCHEMA = {
     "type": "object",
     "properties": {
-        "equivalent": {"type": "boolean"},
-        "missing_or_changed": {"type": "string"},
+        "satisfied": {"type": "boolean"},
+        "unmet_requirement": {"type": "string"},
     },
-    "required": ["equivalent", "missing_or_changed"],
+    "required": ["satisfied", "unmet_requirement"],
     "additionalProperties": False,
 }
 
-JUDGE_INSTRUCTIONS = """You compare two answers to (almost) the same request.
-Answer A responds to the ORIGINAL prompt; answer B to a COMPRESSED version of it.
-Decide whether B would satisfy the person who wrote the ORIGINAL prompt as well as A:
-same requested content, constraints (length, format, language, exclusions) and
-correctness. Ignore wording differences and minor style. If B misses or violates
-anything the original asked for, it is not equivalent; say what in one sentence.
-Reply only with JSON: {"equivalent": true|false, "missing_or_changed": "..."}."""
+JUDGE_INSTRUCTIONS = """You check whether an ANSWER fulfils a REQUEST.
+List the request's explicit requirements to yourself: the task, and constraints such
+as number of items, length limits, format (table, bullets, yes/no), language, tone,
+words or topics to avoid, and anything that must be included. Then decide whether the
+ANSWER meets ALL of them and is broadly correct.
+Judge the answer's content only. Do not require the answer to repeat the request, do
+not penalize style, and do not compare against any other answer you may imagine.
+Reply only with JSON: {"satisfied": true|false, "unmet_requirement": "<empty, or the
+first requirement that is not met>"}."""
 
 
 class ProviderError(RuntimeError):
@@ -90,9 +97,8 @@ class OllamaProvider:
 
     def check(self) -> None:
         """Fail early with a helpful message if Ollama or the model is missing."""
-        names = {
-            m.get("name", "") for m in self._request("/api/tags", timeout=10).get("models", [])
-        }
+        tags = self._request("/api/tags", timeout=10)
+        names = {m.get("name", "") for m in tags.get("models", [])}
         if not any(name == self.model or name.split(":")[0] == self.model for name in names):
             raise ProviderError(
                 f"Model '{self.model}' is not downloaded. Run:  ollama pull {self.model}"
@@ -154,19 +160,20 @@ def parse_verdict(text: str) -> dict:
         data = json.loads(text[start : end + 1]) if start != -1 and end > start else {}
     except json.JSONDecodeError:
         data = {}
-    if not isinstance(data, dict) or not isinstance(data.get("equivalent"), bool):
-        return {"equivalent": False, "missing_or_changed": f"Unparseable verdict: {text[:200]}"}
+    if not isinstance(data, dict) or not isinstance(data.get("satisfied"), bool):
+        return {"satisfied": False, "unmet_requirement": f"Unparseable verdict: {text[:200]}"}
     return {
-        "equivalent": data["equivalent"],
-        "missing_or_changed": str(data.get("missing_or_changed", "")),
+        "satisfied": data["satisfied"],
+        "unmet_requirement": str(data.get("unmet_requirement", "")),
     }
 
 
-def judge(provider, original: str, answer_a: str, answer_b: str) -> dict:
-    content = f"ORIGINAL PROMPT:\n{original}\n\nANSWER A:\n{answer_a}\n\nANSWER B:\n{answer_b}"
+def check_answer(provider, request: str, answer: str) -> dict:
+    """Does `answer` meet every requirement of `request` (always the ORIGINAL prompt)?"""
+    content = f"REQUEST:\n{request}\n\nANSWER:\n{answer}"
     text = provider.chat(content, system=JUDGE_INSTRUCTIONS, schema=JUDGE_SCHEMA)
     if text == "[refused]":
-        return {"equivalent": False, "missing_or_changed": "Judge declined to answer."}
+        return {"satisfied": False, "unmet_requirement": "Judge declined to answer."}
     return parse_verdict(text)
 
 
@@ -192,16 +199,35 @@ def run(provider, cases: list[dict], level: str, model: str, provider_name: str)
     results = []
     for number, case in enumerate(changed, start=1):
         print(f"[{number}/{len(changed)}] {case['prompt'][:60]!r}", flush=True)
-        answer_a = provider.chat(case["prompt"])
-        answer_b = provider.chat(case["compressed"])
-        verdict = judge(provider, case["prompt"], answer_a, answer_b)
+        answer_original = provider.chat(case["prompt"])
+        answer_compressed = provider.chat(case["compressed"])
+        # Both answers are judged against the ORIGINAL request.
+        original = check_answer(provider, case["prompt"], answer_original)
+        compressed = check_answer(provider, case["prompt"], answer_compressed)
         results.append(
-            {**case, "answer_original": answer_a, "answer_compressed": answer_b, **verdict}
+            {
+                **case,
+                "answer_original": answer_original,
+                "answer_compressed": answer_compressed,
+                "original_passed": original["satisfied"],
+                "original_unmet": original["unmet_requirement"],
+                "compressed_passed": compressed["satisfied"],
+                "compressed_unmet": compressed["unmet_requirement"],
+                "regression": original["satisfied"] and not compressed["satisfied"],
+            }
         )
 
     before = sum(c["before"] for c in cases)
     after = sum(c["after"] for c in cases)
-    equivalent = sum(1 for r in results if r["equivalent"])
+    n = len(results)
+
+    def rate(count: int) -> float:
+        return round(count / n * 100, 1) if n else 100.0
+
+    original_passed = sum(r["original_passed"] for r in results)
+    compressed_passed = sum(r["compressed_passed"] for r in results)
+    regressions = sum(r["regression"] for r in results)
+    improvements = sum(r["compressed_passed"] and not r["original_passed"] for r in results)
     summary = {
         "provider": provider_name,
         "model": model,
@@ -209,10 +235,10 @@ def run(provider, cases: list[dict], level: str, model: str, provider_name: str)
         "prompts": len(cases),
         "changed": len(changed),
         "token_reduction_percentage": round((before - after) / before * 100, 2) if before else 0,
-        "equivalent_answers": equivalent,
-        "equivalence_rate_percentage": (
-            round(equivalent / len(results) * 100, 1) if results else 100.0
-        ),
+        "original_pass_rate": rate(original_passed),
+        "compressed_pass_rate": rate(compressed_passed),
+        "regressions": regressions,
+        "improvements": improvements,
     }
     return {"summary": summary, "results": results}
 
@@ -235,7 +261,7 @@ def main() -> None:
     cost = "free, runs on this computer" if args.provider == "ollama" else "PAID API calls"
     print(f"Level: {args.level}  prompts: {len(cases)}  changed by compression: {changed}")
     print(f"Tokens (gpt-4o tokenizer): {before} -> {after} ({saved:.1f}% saved)")
-    print(f"Model calls needed: {changed * 3} to {args.provider}:{model} ({cost}).")
+    print(f"Model calls needed: {changed * CALLS_PER_CASE} to {args.provider}:{model} ({cost}).")
     if not args.yes:
         print("Plan only. Re-run with --yes to evaluate.")
         return
@@ -249,10 +275,16 @@ def main() -> None:
 
     REPORT.parent.mkdir(exist_ok=True)
     REPORT.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(json.dumps(report["summary"], indent=2))
+    summary = report["summary"]
+    print(json.dumps(summary, indent=2))
+    print(
+        f"\nOriginal prompts passed {summary['original_pass_rate']}%, compressed "
+        f"{summary['compressed_pass_rate']}%. Regressions caused by compression: "
+        f"{summary['regressions']}."
+    )
     for r in report["results"]:
-        if not r["equivalent"]:
-            print(f"- NOT equivalent: {r['prompt'][:70]!r}: {r['missing_or_changed']}")
+        if r["regression"]:
+            print(f"- REGRESSION: {r['prompt'][:70]!r}: {r['compressed_unmet']}")
     print(f"Full report: {REPORT}")
 
 
