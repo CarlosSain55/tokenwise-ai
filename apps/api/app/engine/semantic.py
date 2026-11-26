@@ -89,3 +89,20 @@ def get_embedder() -> Embedder | None:
 
 def is_available() -> bool:
     return get_embedder() is not None
+
+
+def is_enabled() -> bool:
+    """Cheap check (no model load): semantics on and the package installed."""
+    if _override is not None:
+        return True
+    if not _enabled:
+        return False
+    import importlib.util
+
+    return importlib.util.find_spec("fastembed") is not None
+
+
+def warm_up() -> None:
+    """Load the model ahead of the first request (call from a background thread)."""
+    if is_enabled():
+        get_embedder()

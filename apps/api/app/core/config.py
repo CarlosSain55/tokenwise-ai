@@ -14,14 +14,27 @@ class Settings(BaseSettings):
     app_name: str = "TokenWise AI API"
     version: str = "0.2.0"
 
-    # --- Database: anonymous run metrics only (never prompt text) ---
+    # --- Database ---
     database_url: str = "sqlite:///./tokenwise.db"
+    # Anonymous token-count metrics for /stats (never prompt text).
     record_metrics: bool = True
+    # Apply Alembic migrations when the app starts (safe to run repeatedly).
+    run_migrations_on_startup: bool = True
+
+    # --- Sign-in (tokens are issued by the web app after Google/GitHub login) ---
+    # Shared HS256 secret; must equal API_TOKEN_SECRET in apps/web/.env.local.
+    # Unset = sign-in disabled, everyone is a guest.
+    api_token_secret: str | None = None
+    api_token_issuer: str = "tokenwise-web"
+    api_token_audience: str = "tokenwise-api"
+    # Claude counting spends the server owner's Anthropic quota: signed-in users only.
+    claude_requires_login: bool = True
 
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     # --- Abuse protection for CPU-heavy analysis endpoints ---
-    rate_limit_requests: int = Field(default=30, ge=1)
+    rate_limit_requests: int = Field(default=30, ge=1)  # guests, per IP
+    rate_limit_user_requests: int = Field(default=120, ge=1)  # signed-in users, per account
     rate_limit_window_seconds: int = Field(default=60, ge=1)
     # "redis" shares limits across processes/serverless instances (needs REDIS_URL).
     rate_limit_backend: Literal["memory", "redis"] = "memory"

@@ -7,7 +7,7 @@ Two stores:
 
 import logging
 from collections import defaultdict, deque
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from threading import Lock
 from time import monotonic, time
 from typing import Protocol
@@ -18,7 +18,9 @@ from starlette.responses import JSONResponse
 logger = logging.getLogger(__name__)
 
 # Endpoints that perform tokenization and ranking.
-LIMITED_PATHS = frozenset({"/api/v1/optimization/analyze", "/api/v1/context/select"})
+LIMITED_PATHS = frozenset(
+    {"/api/v1/optimization/analyze", "/api/v1/context/select", "/api/v1/tokens/count"}
+)
 
 
 class RateLimitStore(Protocol):
@@ -94,6 +96,8 @@ class RateLimitMiddleware:
         paths: Iterable[str] = LIMITED_PATHS,
         store: RateLimitStore | None = None,
         trust_proxy_headers: bool = False,
+        user_max_requests: int | None = None,
+        identify_user: Callable[[str], str | None] | None = None,
     ):
         if max_requests < 1 or window_seconds < 1:
             raise ValueError("Rate limit settings must be positive")
@@ -104,6 +108,9 @@ class RateLimitMiddleware:
         self.paths = frozenset(paths)
         self.store = store or MemoryRateLimitStore()
         self.trust_proxy_headers = trust_proxy_headers
+        # Signed-in users are limited per account (bearer token), with their own limit.
+        self.user_max_requests = user_max_requests or max_requests
+        self.identify_user = identify_user
 
     def _client_ip(self, scope) -> str:
         # Forwarding headers are spoofable; only trust them behind a known proxy.
@@ -119,9 +126,14 @@ class RateLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        retry_after = await self.store.hit(
-            self._client_ip(scope), self.max_requests, self.window_seconds
-        )
+        key, limit = f"ip:{self._client_ip(scope)}", self.max_requests
+        if self.identify_user is not None:
+            authorization = Headers(scope=scope).get("authorization")
+            subject = self.identify_user(authorization) if authorization else None
+            if subject:
+                key, limit = f"user:{subject}", self.user_max_requests
+
+        retry_after = await self.store.hit(key, limit, self.window_seconds)
         if retry_after is not None:
             response = JSONResponse(
                 {"detail": "Rate limit exceeded. Try again later."},

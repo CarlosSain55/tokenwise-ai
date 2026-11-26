@@ -5,20 +5,25 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.auth import get_optional_user
 from app.core.config import settings
 from app.db.metrics import record_run
 from app.db.session import get_db
 from app.features.context.schemas import ContextSelectionRequest, ContextSelectionResponse
 from app.features.context.service import MandatoryBudgetInsufficient, select_context
+from app.features.validation import ensure_model_access
 
 router = APIRouter(prefix="/context", tags=["context"])
 
 
 @router.post("/select", response_model=ContextSelectionResponse)
 def select(
-    request: ContextSelectionRequest, db: Annotated[Session, Depends(get_db)]
+    request: ContextSelectionRequest,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[object, Depends(get_optional_user)],
 ) -> ContextSelectionResponse:
     """Rank and select context within a token budget."""
+    ensure_model_access(request.model, user)
     try:
         result = select_context(request)
     except MandatoryBudgetInsufficient as error:

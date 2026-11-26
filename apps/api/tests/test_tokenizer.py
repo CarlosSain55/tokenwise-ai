@@ -85,6 +85,10 @@ def test_claude_model_rejected_without_key_and_accepted_with_it():
         assert client.post("/api/v1/optimization/analyze", json=body).status_code == 422
 
         claude_tokens.set_client(FakeAnthropic())
-        response = client.post("/api/v1/optimization/analyze", json=body)
+        from tests.test_auth_and_history import auth, make_token
+
+        response = client.post(
+            "/api/v1/optimization/analyze", json=body, headers=auth(make_token())
+        )
         assert response.status_code == 200
         assert response.json()["model"] == "claude-sonnet-5-5"
