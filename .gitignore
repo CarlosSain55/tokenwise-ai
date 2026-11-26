@@ -24,3 +24,9 @@ Thumbs.db
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+*.egg-info/
+build/
+# Test artifacts
+playwright-report/
+test-results/
+coverage/
