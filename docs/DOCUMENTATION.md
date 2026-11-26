@@ -35,6 +35,7 @@ higher limits and Claude token counts. Prompt text is only stored when a user op
 15. [Glossary](#15-glossary)
 16. [Sign-in setup](#16-sign-in-setup)
 17. [Quality evaluation](#17-quality-evaluation)
+18. [Free setup](#18-free-setup)
 
 ---
 
@@ -1018,20 +1019,47 @@ environment variables on the host, and set `AUTH_DEV_LOGIN=false`.
 answers as good as the originals. For each of the 20 prompts in `scripts/eval_prompts.json`:
 
 1. Compress it.
-2. Ask Claude to answer both versions.
-3. Ask Claude to judge whether the compressed answer satisfies everything the original
+2. Have a model answer both versions.
+3. Have the model judge whether the compressed answer satisfies everything the original
    asked for.
 
+**Free by default:** it uses a local model through [Ollama](https://ollama.com), with no
+API key and no cost.
+
 ```powershell
+# One-time setup: install Ollama from https://ollama.com, then:
+ollama pull llama3.2
+
 cd apps/api
-.\.venv\Scripts\python.exe scripts\evaluate_quality.py                 # plan + cost only
-.\.venv\Scripts\python.exe scripts\evaluate_quality.py --yes           # run (needs ANTHROPIC_API_KEY)
-.\.venv\Scripts\python.exe scripts\evaluate_quality.py --yes --level aggressive --limit 5
+.\.venv\Scripts\python.exe scripts\evaluate_quality.py                  # plan only
+.\.venv\Scripts\python.exe scripts\evaluate_quality.py --yes            # free local run
+.\.venv\Scripts\python.exe scripts\evaluate_quality.py --yes --model qwen2.5:7b --limit 5
 ```
 
-- **Without `--yes`** it only shows the plan: about 20% token savings at Balanced, and 60
-  API calls.
-- **With `--yes`** it calls the API (this costs money) and writes
-  `reports/quality_eval.json` with the equivalence rate and every failed case.
+- **Result:** a report in `reports/quality_eval.json` with the equivalence rate and every
+  failed case.
+- **Model choice:** a bigger local model (for example `qwen2.5:7b`) judges more reliably
+  than `llama3.2` (3B), but is slower.
+- **Paid option:** `--provider claude` uses the Anthropic API (needs `ANTHROPIC_API_KEY`;
+  it costs money).
 
 Add your own real prompts to the JSON file for a more meaningful result.
+
+---
+
+## 18. Free setup
+
+Everything in TokenWise works without paying for anything:
+
+| Part | Free option |
+|---|---|
+| Token counting | Built in (tiktoken, offline) for OpenAI / Copilot GPT models |
+| Compression, ranking, diff | Built in |
+| Meaning-based ranking | Local embedding model (`pip install -e ".[semantic]"`), offline after a one-time download |
+| Quality evaluation | Ollama with a local model (section 17) |
+| Sign-in | Google and GitHub OAuth apps are free; the developer login needs nothing |
+| Database | SQLite (built in) |
+| Hosting (optional) | Free tiers of Vercel or Netlify (website) and Render (API); Upstash's free tier for shared rate limits |
+
+**The only paid feature is Claude token counting.** It stays hidden unless you add
+`ANTHROPIC_API_KEY`.

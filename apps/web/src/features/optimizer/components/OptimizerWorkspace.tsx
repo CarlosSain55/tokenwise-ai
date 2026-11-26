@@ -464,10 +464,9 @@ export function OptimizerWorkspace() {
       <div className="optimizer-note">
         <Info size={17} />
         <p>
-          OpenAI and GitHub Copilot (GPT) models are counted locally with their
-          real tokenizers. Claude models are counted exactly by Anthropic&apos;s
-          token-counting API when the server has an API key and you are signed
-          in.
+          Everything here is free: token counts use the real OpenAI / GitHub
+          Copilot (GPT) tokenizers locally, with no API key. Claude models
+          appear only if the server owner adds an Anthropic API key.
         </p>
       </div>
     </>

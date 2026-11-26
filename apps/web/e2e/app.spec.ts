@@ -50,6 +50,16 @@ test("optimizer compresses the sample, shows diff, undo and cost", async ({
   await expect(clean).not.toContainText("Please");
 });
 
+test("free setup: no paid models are offered without an API key", async ({
+  page,
+}) => {
+  await page.goto("/optimizer");
+  const options = page.locator("#model option");
+  await expect(options.first()).toBeAttached();
+  await expect(page.locator("#model")).not.toContainText("Claude");
+  expect(await options.count()).toBeGreaterThan(5);
+});
+
 test("optimizer validates empty and too-long input", async ({ page }) => {
   await page.goto("/optimizer");
   await page.getByRole("button", { name: "Clear" }).click();

@@ -6,7 +6,6 @@ const PROVIDERS: Record<ModelInfo["provider"], string> = {
 };
 
 function unavailableReason(model: ModelInfo, signedIn: boolean): string | null {
-  if (!model.available) return "needs server API key";
   if (model.requires_login && !signedIn) return "sign in to use";
   return null;
 }
@@ -23,7 +22,11 @@ export function ModelOptions({
   return (
     <>
       {groups.map((provider) => {
-        const items = models.filter((model) => model.provider === provider);
+        // Models the server cannot count (e.g. Claude without an API key) are hidden,
+        // so a free setup never shows options that need a paid key.
+        const items = models.filter(
+          (model) => model.provider === provider && model.available,
+        );
         if (!items.length) return null;
         return (
           <optgroup key={provider} label={PROVIDERS[provider]}>

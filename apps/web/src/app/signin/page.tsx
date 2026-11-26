@@ -39,8 +39,8 @@ export default async function SignInPage({
         <Logo href="/" />
         <h1>Sign in</h1>
         <p className="muted">
-          Save your history to your account and use it on any device. Signed-in
-          users also get higher limits and Claude token counts.
+          Free. Save your history to your account and use it on any device, with
+          higher usage limits. We never see or store your password.
         </p>
 
         {error && (
