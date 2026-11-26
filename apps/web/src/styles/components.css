@@ -1,0 +1,260 @@
+/* Shared workspace UI primitives. Colors come from theme tokens in dashboard.css. */
+
+.stack {
+  display: grid;
+  gap: 24px;
+}
+.stack > .result-stats {
+  margin-top: 0;
+}
+.section-gap {
+  margin-top: 22px;
+}
+.muted {
+  color: var(--workspace-muted, #64748b);
+}
+.error-text {
+  color: #b91c1c;
+}
+html[data-theme="dark"] .error-text {
+  color: #fca5a5;
+}
+.status-warn {
+  color: #d97706;
+}
+.status-ok {
+  color: #16a34a;
+}
+.button-group {
+  display: inline-flex;
+  gap: 12px;
+}
+
+/* ---------- Forms ---------- */
+.form-stack {
+  display: grid;
+  gap: 18px;
+}
+.field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.field-label {
+  font-weight: 700;
+  font-size: 14px;
+}
+.field-hint {
+  font-size: 13px;
+  color: var(--workspace-muted, #64748b);
+  margin: 0;
+}
+.field :is(textarea, input, select) {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--workspace-border, #d1d5db);
+}
+.field textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+.field input[aria-invalid="true"] {
+  border-color: #dc2626;
+}
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 18px;
+}
+.inset-card {
+  border: 1px solid var(--workspace-border, #e5e7eb);
+  border-radius: 12px;
+  padding: 18px;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.inset-card legend {
+  padding: 0 6px;
+}
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.checkbox-row input {
+  margin-top: 4px;
+  accent-color: var(--workspace-accent, #a83914);
+}
+.block-preview {
+  display: block;
+  font-size: 13px;
+}
+
+/* ---------- Progress ---------- */
+.progress {
+  margin-top: 20px;
+}
+.progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.progress-track {
+  background: var(--workspace-bg, #e5e7eb);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.progress-md {
+  height: 10px;
+}
+.progress-sm {
+  height: 7px;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: #f59e0b;
+  transition: width 0.5s ease;
+}
+
+/* ---------- Lists ---------- */
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.chip-list li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--workspace-border, #e5e7eb);
+  font-size: 13px;
+}
+.block-list,
+.similarity-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: grid;
+  gap: 10px;
+}
+.similarity-list {
+  margin-top: 22px;
+}
+.similarity-list .progress {
+  margin-top: 0;
+}
+.block-list li {
+  border: 1px solid var(--workspace-border, #e5e7eb);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.block-list li.block-flagged {
+  border-color: #f59e0b;
+}
+.block-list summary {
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+.bm25-score {
+  font-size: 12px;
+  color: var(--workspace-muted, #64748b);
+  font-variant-numeric: tabular-nums;
+}
+.block-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 10px 0 0;
+}
+
+/* ---------- Optimizer additions ---------- */
+.optimizer-actions {
+  flex-wrap: wrap;
+}
+.save-toggle {
+  font-size: 12px;
+  align-items: center;
+}
+.save-toggle input {
+  margin-top: 0;
+}
+
+/* ---------- Optimizer: level, changes, hints ---------- */
+.toolbar-hint {
+  font-size: 12px;
+  padding: 10px 22px;
+  border: 1px solid var(--workspace-border, var(--line));
+  border-top: 0;
+  border-bottom: 0;
+  background: var(--workspace-surface, #fff);
+  color: var(--workspace-muted, #64748b);
+}
+.toolbar-hint .remote-note,
+.remote-note {
+  margin: 6px 0 0;
+  color: #b45309;
+}
+html[data-theme="dark"] .remote-note {
+  color: #fbbf24;
+}
+.change-list {
+  list-style: none;
+  padding: 0;
+  margin: 20px 0 0;
+  display: grid;
+  gap: 8px;
+}
+.change-list li {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+.change-count {
+  min-width: 2.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #548e68;
+}
+.risk-note {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #b45309;
+}
+
+/* ---------- Dashboard: server stats ---------- */
+.server-stats {
+  margin-top: 1rem;
+}
+.server-stats h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 1rem;
+  margin: 0 0 1rem;
+}
+.stat-row dt {
+  font-size: 12px;
+  color: var(--workspace-muted, #64748b);
+}
+.stat-row dd {
+  margin: 4px 0 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+}

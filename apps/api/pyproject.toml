@@ -1,0 +1,29 @@
+[project]
+name = "tokenwise-api"
+version = "0.2.0"
+description = "TokenWise local prompt analysis API"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.30,<1",
+    "sqlalchemy>=2.0,<3",
+    "pydantic-settings>=2.5,<3",
+    "tiktoken>=0.9,<1",
+    "pymysql>=1.1,<2",
+]
+
+[project.optional-dependencies]
+# Exact Claude token counts (needs ANTHROPIC_API_KEY).
+claude = ["anthropic>=1,<2"]
+# Shared rate limiting across instances (RATE_LIMIT_BACKEND=redis, REDIS_URL).
+redis = ["redis>=5,<7"]
+# Meaning-based ranking and similarity (local embeddings, ~70 MB model download).
+semantic = ["fastembed>=0.5,<1"]
+all = ["tokenwise-api[claude,redis,semantic]"]
+dev = ["pytest>=8,<10", "httpx>=0.27,<1", "ruff>=0.9,<1"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

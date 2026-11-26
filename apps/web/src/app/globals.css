@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+/* Order matters: base -> pages -> shared components -> theme overrides -> breakpoints. */
+@import "../styles/base.css"; /* reset, brand tokens, logo */
+@import "../styles/marketing.css"; /* landing page */
+@import "../styles/workspace.css"; /* dashboard shell: sidebar, topbar, page header */
+@import "../styles/optimizer.css"; /* optimizer panels, metrics, history table */
+@import "../styles/components.css"; /* shared UI: forms, progress, lists */
+@import "../styles/dashboard.css"; /* light/dark theme tokens + overview cards */
+@import "../styles/responsive.css"; /* breakpoints (last so they win) */

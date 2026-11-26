@@ -1,0 +1,116 @@
+"""Prompt optimization use case, kept independent of HTTP and persistence."""
+
+from app.engine import semantic
+from app.engine.compression import RULE_DESCRIPTIONS, compress
+from app.engine.jaccard import detect_similar_lines
+from app.engine.text import negation_mismatch, tokenize
+from app.engine.tokenizer import count_tokens, percentage
+from app.features.optimization.schemas import (
+    AppliedChange,
+    OptimizationRequest,
+    OptimizationResponse,
+    SimilarityFinding,
+)
+
+SEMANTIC_PAIR_THRESHOLD = 0.85
+MAX_SIMILARITY_LINES = 200
+
+
+def _similar_lines(text: str) -> list[SimilarityFinding]:
+    """Advisory redundancy hints: lexical always, meaning-based when available."""
+    lines = text.splitlines()
+    findings = {
+        (m.first_line, m.second_line): SimilarityFinding(
+            first_line=m.first_line,
+            second_line=m.second_line,
+            score=m.score,
+            method="lexical",
+            opposite_meaning_risk=negation_mismatch(
+                lines[m.first_line - 1], lines[m.second_line - 1]
+            ),
+        )
+        for m in detect_similar_lines(text, max_lines=MAX_SIMILARITY_LINES)
+    }
+
+    embedder = semantic.get_embedder()
+    if embedder is not None:
+        numbered = [
+            (number, line.strip())
+            for number, line in enumerate(lines, start=1)
+            if len(tokenize(line)) >= 3
+        ][:MAX_SIMILARITY_LINES]
+        if len(numbered) > 1:
+            matrix = embedder.pairwise([line for _, line in numbered])
+            for i, (first, first_text) in enumerate(numbered):
+                for j in range(i + 1, len(numbered)):
+                    second, second_text = numbered[j]
+                    score = matrix[i][j]
+                    if (
+                        score >= SEMANTIC_PAIR_THRESHOLD
+                        and (first, second) not in findings
+                        and first_text.casefold() != second_text.casefold()
+                    ):
+                        findings[(first, second)] = SimilarityFinding(
+                            first_line=first,
+                            second_line=second,
+                            score=round(score, 4),
+                            method="semantic",
+                            opposite_meaning_risk=negation_mismatch(first_text, second_text),
+                        )
+    return sorted(findings.values(), key=lambda f: (f.first_line, f.second_line))
+
+
+def analyze_prompt(request: OptimizationRequest) -> OptimizationResponse:
+    """Compress the prompt, then keep the result only if tokens actually went down."""
+    original_tokens = count_tokens(request.prompt, request.model)
+    compressed = compress(request.prompt, request.level)
+    candidate = compressed.text
+    candidate_tokens = (
+        count_tokens(candidate, request.model) if candidate != request.prompt else original_tokens
+    )
+
+    warnings = [
+        "Rule-based compression: review the result; meaning is not verified automatically.",
+        "Code blocks, inline code and code-like lines were left untouched.",
+    ]
+    changes = [
+        AppliedChange(rule=rule, description=RULE_DESCRIPTIONS[rule], count=count)
+        for rule, count in compressed.changes.most_common()
+        if count > 0
+    ]
+    removed_lines = compressed.removed_lines
+
+    # A compression must never increase the token count.
+    if candidate_tokens >= original_tokens:
+        if candidate != request.prompt:
+            warnings.append("The edits did not save tokens, so the original was kept.")
+        candidate, candidate_tokens, changes, removed_lines = (
+            request.prompt,
+            original_tokens,
+            [],
+            0,
+        )
+
+    if not changes:
+        warnings.append(
+            "Nothing safe to remove at this level. Try 'aggressive', or review the "
+            "similar-line hints below."
+        )
+
+    saved = original_tokens - candidate_tokens
+    return OptimizationResponse(
+        original_text=request.prompt,
+        optimized_text=candidate,
+        original_tokens=original_tokens,
+        optimized_tokens=candidate_tokens,
+        saved_tokens=saved,
+        reduction_percentage=percentage(saved, original_tokens),
+        removed_lines=removed_lines,
+        model=request.model,
+        level=request.level,
+        strategy=f"haco_compression_{request.level}",
+        changes=changes,
+        warnings=warnings,
+        # Line numbers refer to the returned optimized text.
+        similarity_matches=_similar_lines(candidate),
+    )

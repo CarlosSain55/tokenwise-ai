@@ -1,0 +1,22 @@
+{
+  "name": "tokenwise-ai",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @tokenwise/web",
+    "build": "npm run build --workspace @tokenwise/web",
+    "lint": "npm run lint --workspace @tokenwise/web",
+    "typecheck": "npm run typecheck --workspace @tokenwise/web",
+    "format": "prettier --write apps/web package.json .prettierrc.json .vscode/*.json",
+    "format:check": "prettier --check apps/web package.json .prettierrc.json .vscode/*.json"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "devDependencies": {
+    "prettier": "2.8.8"
+  }
+}

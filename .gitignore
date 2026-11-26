@@ -1,0 +1,26 @@
+# JavaScript
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+# Secrets and local data
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite3
+# Archived pre-refactor backups (safe to delete)
+.archive/
+*.bak
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json

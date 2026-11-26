@@ -1,0 +1,217 @@
+.app-shell {
+  --workspace-bg: #f4f6f8;
+  --workspace-surface: #fff;
+  --workspace-text: #19232e;
+  --workspace-muted: #4d5c6b;
+  --workspace-border: #d5dce4;
+  --workspace-accent: #a83914;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .app-shell {
+    --workspace-bg: #151b23;
+    --workspace-surface: #202a36;
+    --workspace-text: #f1f5fa;
+    --workspace-muted: #b9c9d8;
+    --workspace-border: #485b6e;
+    --workspace-accent: #ffb395;
+    color-scheme: dark;
+  }
+}
+html[data-theme="dark"] .app-shell {
+  --workspace-bg: #151b23;
+  --workspace-surface: #202a36;
+  --workspace-text: #f1f5fa;
+  --workspace-muted: #b9c9d8;
+  --workspace-border: #485b6e;
+  --workspace-accent: #ffb395;
+  color-scheme: dark;
+}
+.app-shell .workspace-main {
+  background: var(--workspace-bg);
+  color: var(--workspace-text);
+}
+.app-shell
+  :is(
+    .workspace-topbar,
+    .activity-card,
+    .optimizer-toolbar,
+    .prompt-panel,
+    .result-stats,
+    .history-table-wrapper
+  ) {
+  background: var(--workspace-surface);
+  color: var(--workspace-text);
+  border-color: var(--workspace-border);
+}
+.app-shell
+  :is(.page-head h1, .metrics-head h2, .metrics-grid strong, .result-text) {
+  color: var(--workspace-text);
+}
+.app-shell
+  :is(
+    .page-head p,
+    .page-head .light-kicker,
+    .activity-card p,
+    .activity-card time
+  ) {
+  color: var(--workspace-muted);
+}
+.app-shell
+  :is(textarea, select, input:not([type="checkbox"]), .context-preview) {
+  background: var(--workspace-surface);
+  color: var(--workspace-text);
+  border-color: var(--workspace-border);
+}
+.app-shell :focus-visible {
+  outline: 2px solid var(--workspace-accent);
+  outline-offset: 3px;
+}
+.theme-toggle {
+  background: var(--workspace-surface);
+  color: var(--workspace-text);
+  font-size: 12px;
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--workspace-border);
+  border-radius: 0.6rem;
+}
+.activity-metrics,
+.activity-grid {
+  display: grid;
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.activity-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+}
+.activity-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+.activity-card {
+  border: 1px solid;
+  border-radius: 1rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+.activity-card h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+.activity-card strong {
+  display: block;
+  font-size: 2rem;
+}
+.activity-card a {
+  display: inline-flex;
+  gap: 0.3rem;
+  margin: 1rem 1rem 0 0;
+  text-decoration: underline;
+}
+.activity-card :is(ol, ul) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.activity-card li {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+}
+.activity-trend meter {
+  flex: 1;
+  min-width: 2rem;
+  accent-color: var(--workspace-accent);
+}
+.history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.history-controls label {
+  display: grid;
+  gap: 0.3rem;
+}
+.history-controls :is(input, select) {
+  border: 1px solid;
+  padding: 0.5rem;
+  border-radius: 0.4rem;
+}
+.context-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 1rem;
+  border: 1px solid;
+  border-radius: 0.6rem;
+}
+
+.app-shell .sidebar,
+.app-shell .history-table th {
+  background: var(--workspace-surface);
+  color: var(--workspace-text);
+  border-color: var(--workspace-border);
+}
+.app-shell :is(.sidebar-help, .sidebar-link:hover:not(.selected)) {
+  background: var(--workspace-bg);
+  color: var(--workspace-text);
+}
+.app-shell
+  :is(
+    .sidebar-caption,
+    .sidebar-link:not(.selected),
+    .panel-heading,
+    .panel-foot,
+    .toolbar-title,
+    .model-selector label,
+    .text-button,
+    .icon-button,
+    .empty-result b,
+    .empty-result span,
+    .optimizer-note,
+    .optimizer-note strong,
+    .optimizer-actions > span,
+    .metrics-head > span,
+    .metrics-grid span,
+    .metrics-grid small,
+    .result-warning
+  ) {
+  color: var(--workspace-muted);
+}
+.app-shell
+  :is(
+    .history-table td,
+    .metrics-grid > div,
+    .panel-heading,
+    .panel-foot,
+    .prompt-panel:first-child,
+    .model-selector select
+  ) {
+  border-color: var(--workspace-border);
+}
+.app-shell .metrics-grid .metric-saved strong {
+  color: var(--workspace-text);
+}
+.history-table details {
+  min-width: 9rem;
+  max-width: 32rem;
+}
+.history-table details summary {
+  cursor: pointer;
+}
+.history-table details pre {
+  min-width: min(16rem, 65vw);
+  max-height: 15rem;
+  overflow: auto;
+}
+@media (max-width: 550px) {
+  .history-controls label {
+    width: 100%;
+  }
+  .activity-trend li {
+    gap: 0.5rem;
+  }
+}
