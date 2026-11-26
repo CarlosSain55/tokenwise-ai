@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import {
   ArrowRight,
   Check,
   Clipboard,
+  CornerUpLeft,
   Info,
   RefreshCw,
   ShieldCheck,
@@ -14,6 +16,8 @@ import {
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ModelOptions, RemoteCountingNote } from "@/components/ui/ModelOptions";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import { ApiError, postJson } from "@/lib/api";
+import { applyDiff, diffWords } from "@/lib/diff";
 import { formatNumber } from "@/lib/format";
 import {
   DEFAULT_MODEL,
@@ -22,12 +26,17 @@ import {
   type CompressionLevel,
   type ModelChoice,
 } from "@/lib/models";
-import { loadHistory, saveHistory } from "../../history/storage";
+import { useAuth } from "@/lib/session";
+import { findRun, recordRun } from "../../history/useHistory";
 import { optimizePrompt } from "../api";
 import { LEVEL_DESCRIPTIONS, type OptimizationResult } from "../types";
 import { ChangesPanel } from "./ChangesPanel";
+import { DiffView } from "./DiffView";
 import { OptimizationResults } from "./OptimizationResults";
 import { SimilarityPanel } from "./SimilarityPanel";
+
+const MAX_PROMPT_CHARS = 100_000;
+const RECOUNT_DELAY_MS = 400;
 
 const DEMO_PROMPT = `Hello! Could you please help me write a Python function that sorts a list?
 I would like you to make sure that the function is efficient.   Please use type hints.
@@ -37,57 +46,141 @@ In order to test it, please write a few unit tests as well as a short explanatio
 Please use type hints.
 Thank you so much in advance!`;
 
-/** All user actions stay local until explicitly submitted to FastAPI. */
+type View = "changes" | "clean";
+
+/** All user actions stay local until explicitly submitted to the API. */
 export function OptimizerWorkspace() {
+  const { status } = useAuth();
+  const signedIn = status === "authenticated";
+  const capabilities = useCapabilities();
+
   const [prompt, setPrompt] = useState(DEMO_PROMPT);
   const [model, setModel] = useState<ModelChoice>(DEFAULT_MODEL);
   const [level, setLevel] = useState<CompressionLevel>("balanced");
-  const capabilities = useCapabilities();
   const [result, setResult] = useState<OptimizationResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    message: string;
+    login?: boolean;
+  } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [savePromptText, setSavePromptText] = useState(false);
+  const [reverted, setReverted] = useState<Set<number>>(() => new Set());
+  const [view, setView] = useState<View>("changes");
+  const [editedTokens, setEditedTokens] = useState<number | null>(null);
   const { copied, copy } = useCopyToClipboard();
+
+  const tooLong = prompt.length > MAX_PROMPT_CHARS;
+  const selectedModel = findModel(capabilities, model);
+
+  const parts = useMemo(
+    () =>
+      result ? diffWords(result.original_text, result.optimized_text) : null,
+    [result],
+  );
+  const finalText = useMemo(() => {
+    if (!result) return "";
+    return parts ? applyDiff(parts, reverted) : result.optimized_text;
+  }, [result, parts, reverted]);
+  const edited = result !== null && finalText !== result.optimized_text;
 
   // "Reuse optimized prompt" from History links here as /optimizer#<record id>.
   useEffect(() => {
-    const id = window.location.hash.slice(1);
+    if (status === "loading") return;
+    const id = decodeURIComponent(window.location.hash.slice(1));
     if (!id) return;
-    const record = loadHistory().find(
-      (item) => encodeURIComponent(item.id) === id,
-    );
-    if (record?.optimized_text === undefined) return;
-    /* eslint-disable react-hooks/set-state-in-effect -- one-time hydration from localStorage */
-    setPrompt(record.optimized_text);
-    setModel(record.model); // the API validates it on submit
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, []);
+    let active = true;
+    void findRun(id, signedIn).then((record) => {
+      if (!active || typeof record?.optimized_text !== "string") return;
+      setPrompt(record.optimized_text);
+      if (findModel(capabilities, record.model)) setModel(record.model);
+      setNotice("Loaded a prompt from your history.");
+    });
+    return () => {
+      active = false;
+    };
+    // Run once the sign-in state is known; capabilities only refine the model.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
+
+  // Re-measure after the user undoes some changes.
+  useEffect(() => {
+    if (!result || !edited) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset derived count
+      setEditedTokens(null);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      postJson<{ tokens: number }>("/api/v1/tokens/count", {
+        text: finalText,
+        model: result.model,
+      })
+        .then((data) => active && setEditedTokens(data.tokens))
+        .catch(() => active && setEditedTokens(null));
+    }, RECOUNT_DELAY_MS);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [result, edited, finalText]);
+
+  function resetResult() {
+    setResult(null);
+    setReverted(new Set());
+    setEditedTokens(null);
+  }
 
   function updatePrompt(next: string) {
     setPrompt(next);
-    setResult(null);
+    resetResult();
     setError(null);
+    setNotice(null);
+  }
+
+  function toggleHunk(index: number) {
+    setReverted((current) => {
+      const next = new Set(current);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
   }
 
   async function handleOptimize() {
-    if (!prompt.trim()) return;
+    if (!prompt.trim() || tooLong || loading) return;
     setLoading(true);
-    setResult(null);
+    resetResult();
     setError(null);
+    setNotice(null);
 
     try {
       const analysis = await optimizePrompt({ prompt, model, level });
       setResult(analysis);
-      const recorded = saveHistory(analysis, savePromptText);
-      setSavePromptText(false);
-      if (!recorded)
-        setError(
-          "Analysis completed, but this browser could not save the run.",
-        );
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Unknown optimization error",
+      setView("changes");
+      const { saved, where } = await recordRun(
+        analysis,
+        savePromptText,
+        signedIn,
       );
+      setSavePromptText(false);
+      if (!saved) {
+        setNotice(
+          "Analysis completed, but this run could not be saved to history.",
+        );
+      } else if (signedIn && where === "local") {
+        setNotice(
+          "Saved in this browser because your account could not be reached.",
+        );
+      }
+    } catch (cause) {
+      const loginRequired =
+        cause instanceof ApiError && cause.code === "LOGIN_REQUIRED";
+      setError({
+        message:
+          cause instanceof Error ? cause.message : "Unknown optimization error",
+        login: loginRequired,
+      });
     } finally {
       setLoading(false);
     }
@@ -95,25 +188,23 @@ export function OptimizerWorkspace() {
 
   async function handleCopy() {
     if (!result) return;
-    const ok = await copy(result.optimized_text);
-    setError(
-      ok
-        ? null
-        : "Could not copy the result. Select and copy the text manually.",
-    );
+    const ok = await copy(finalText);
+    if (!ok)
+      setError({
+        message:
+          "Could not copy the result. Select and copy the text manually.",
+      });
   }
+
+  const changeCount =
+    parts?.filter((part) => part.type === "change").length ?? 0;
 
   return (
     <>
       <PageHeader
         kicker="OPTIMIZATION ENGINE"
         title="Prompt Optimizer"
-        description="Measure and reduce redundant context. Preserve what matters."
-        actions={
-          <div className="workspace-status">
-            <span className="online-dot" /> LOCAL WORKSPACE
-          </div>
-        }
+        description="Remove filler, repeats and wordiness. Code is never changed, and you can undo any edit."
       />
 
       <div className="optimizer-toolbar">
@@ -128,10 +219,10 @@ export function OptimizerWorkspace() {
             disabled={loading}
             onChange={(event) => {
               setModel(event.target.value);
-              setResult(null);
+              resetResult();
             }}
           >
-            <ModelOptions models={capabilities.models} />
+            <ModelOptions models={capabilities.models} signedIn={signedIn} />
           </select>
           <label htmlFor="level">LEVEL</label>
           <select
@@ -141,7 +232,7 @@ export function OptimizerWorkspace() {
             title={LEVEL_DESCRIPTIONS[level]}
             onChange={(event) => {
               setLevel(event.target.value as CompressionLevel);
-              setResult(null);
+              resetResult();
             }}
           >
             {capabilities.compression_levels.map((name) => (
@@ -154,7 +245,7 @@ export function OptimizerWorkspace() {
       </div>
       <div className="toolbar-hint">
         {LEVEL_DESCRIPTIONS[level]}.
-        <RemoteCountingNote model={findModel(capabilities, model)} />
+        <RemoteCountingNote model={selectedModel} />
       </div>
 
       <div className="optimizer-panels">
@@ -163,7 +254,10 @@ export function OptimizerWorkspace() {
             <div>
               <span className="panel-dot original-dot" /> ORIGINAL PROMPT
             </div>
-            <span>{formatNumber(prompt.length)} characters</span>
+            <span className={tooLong ? "error-text" : undefined}>
+              {formatNumber(prompt.length)} / {formatNumber(MAX_PROMPT_CHARS)}{" "}
+              characters
+            </span>
           </div>
           <textarea
             aria-label="Original prompt"
@@ -194,7 +288,7 @@ export function OptimizerWorkspace() {
               <button
                 type="button"
                 className="text-button"
-                disabled={loading}
+                disabled={loading || !prompt}
                 onClick={() => updatePrompt("")}
               >
                 Clear
@@ -208,18 +302,53 @@ export function OptimizerWorkspace() {
             <div>
               <span className="panel-dot optimized-dot" /> OPTIMIZED PROMPT
             </div>
-            <button
-              type="button"
-              className="icon-button"
-              disabled={!result}
-              onClick={handleCopy}
-              aria-label={copied ? "Copied" : "Copy optimized prompt"}
-            >
-              {copied ? <Check size={17} /> : <Clipboard size={17} />}
-            </button>
+            <div className="button-group">
+              {result && parts && changeCount > 0 && (
+                <div
+                  className="segmented"
+                  role="group"
+                  aria-label="Output view"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={view === "changes"}
+                    onClick={() => setView("changes")}
+                  >
+                    Changes
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={view === "clean"}
+                    onClick={() => setView("clean")}
+                  >
+                    Clean
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                className="icon-button"
+                disabled={!result}
+                onClick={handleCopy}
+                aria-label={copied ? "Copied" : "Copy optimized prompt"}
+                title="Copy"
+              >
+                {copied ? <Check size={17} /> : <Clipboard size={17} />}
+              </button>
+            </div>
           </div>
           {result ? (
-            <div className="result-text">{result.optimized_text}</div>
+            view === "changes" && parts && changeCount > 0 ? (
+              <DiffView
+                parts={parts}
+                reverted={reverted}
+                onToggle={toggleHunk}
+              />
+            ) : (
+              <div className="result-text" data-testid="result-text">
+                {finalText}
+              </div>
+            )
           ) : (
             <div className="empty-result">
               <div className="empty-ring">
@@ -232,10 +361,32 @@ export function OptimizerWorkspace() {
           <div className="panel-foot">
             <span>
               {result
-                ? `${result.changes.length} kind(s) of change · ${result.removed_lines} line(s) removed`
-                : "Changes stay visible and reversible."}
+                ? changeCount > 0
+                  ? `${changeCount} edit(s) — click any highlighted edit to undo it`
+                  : "No edits were needed"
+                : "Every edit stays visible and can be undone."}
             </span>
-            {result && <span className="result-model">{result.model}</span>}
+            {result && (
+              <span className="button-group">
+                {reverted.size > 0 && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => setReverted(new Set())}
+                  >
+                    Redo all
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => updatePrompt(finalText)}
+                  title="Put this text in the input to optimize it again"
+                >
+                  <CornerUpLeft size={13} aria-hidden /> Use as input
+                </button>
+              </span>
+            )}
           </div>
         </section>
       </div>
@@ -245,7 +396,7 @@ export function OptimizerWorkspace() {
           type="button"
           className="optimize-button"
           onClick={handleOptimize}
-          disabled={loading || !prompt.trim()}
+          disabled={loading || !prompt.trim() || tooLong}
           title="Ctrl + Enter"
         >
           {loading ? (
@@ -263,22 +414,49 @@ export function OptimizerWorkspace() {
             disabled={loading}
             onChange={(event) => setSavePromptText(event.target.checked)}
           />
-          <span>Save prompt text for this run in this browser</span>
+          <span>
+            Save prompt text with this run{" "}
+            {signedIn ? "(in your account)" : "(in this browser)"}
+          </span>
         </label>
         <span>
           <ShieldCheck size={16} /> Never returns more tokens than you sent
         </span>
       </div>
 
+      {tooLong && (
+        <div className="error-banner" role="alert">
+          <Info size={18} />
+          The prompt is longer than {formatNumber(MAX_PROMPT_CHARS)} characters.
+          Shorten it to analyze.
+        </div>
+      )}
       {error && (
         <div className="error-banner" role="alert">
           <Info size={18} />
-          {error}
+          <span>
+            {error.message}{" "}
+            {error.login && (
+              <Link href="/signin?callbackUrl=/optimizer">Sign in</Link>
+            )}
+          </span>
         </div>
+      )}
+      {notice && (
+        <p className="notice-banner" role="status">
+          {notice}
+        </p>
       )}
 
       <AnimatePresence>
-        {result && <OptimizationResults result={result} />}
+        {result && (
+          <OptimizationResults
+            result={result}
+            price={selectedModel?.input_price_per_million ?? null}
+            pricesAsOf={capabilities.prices_as_of}
+            editedTokens={edited ? editedTokens : null}
+          />
+        )}
       </AnimatePresence>
       {result && <ChangesPanel result={result} />}
       {result && <SimilarityPanel matches={result.similarity_matches ?? []} />}
@@ -288,7 +466,8 @@ export function OptimizerWorkspace() {
         <p>
           OpenAI and GitHub Copilot (GPT) models are counted locally with their
           real tokenizers. Claude models are counted exactly by Anthropic&apos;s
-          token-counting API when the server has an API key.
+          token-counting API when the server has an API key and you are signed
+          in.
         </p>
       </div>
     </>

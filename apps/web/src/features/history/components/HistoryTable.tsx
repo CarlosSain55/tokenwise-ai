@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { CloudUpload, Trash2 } from "lucide-react";
 import { formatPercent } from "@/lib/format";
+import { useAuth } from "@/lib/session";
 import type { HistoryRecord } from "../types";
 import { useHistory } from "../useHistory";
 
@@ -15,6 +17,7 @@ const COLUMNS = [
   "Optimized",
   "Saved",
   "Comparison",
+  "",
 ];
 
 const SORTERS: Record<
@@ -37,10 +40,14 @@ function matches(record: HistoryRecord, term: string) {
 }
 
 export function HistoryTable() {
-  const records = useHistory();
+  const { enabled, status } = useAuth();
+  const { records, source, error, localCount, remove, clear, importLocal } =
+    useHistory();
   const [search, setSearch] = useState("");
   const [model, setModel] = useState("");
   const [sort, setSort] = useState<SortOrder>("newest");
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const models = useMemo(
     () => [...new Set((records ?? []).map((record) => record.model))],
@@ -56,19 +63,79 @@ export function HistoryTable() {
       .sort(SORTERS[sort]);
   }, [records, search, model, sort]);
 
-  if (!records) return <p role="status">Loading history…</p>;
+  const banner =
+    source === "account" ? (
+      <p className="history-source">
+        Saved to your account — available on any device.
+      </p>
+    ) : (
+      <p className="history-source">
+        Saved in this browser only (latest 20 runs).
+        {enabled && status === "unauthenticated" && (
+          <>
+            {" "}
+            <Link href="/signin?callbackUrl=/history">Sign in</Link> to keep
+            your history on any device.
+          </>
+        )}
+      </p>
+    );
+
+  const importBanner = localCount > 0 && source === "account" && (
+    <div className="import-banner" role="status">
+      <CloudUpload size={18} aria-hidden />
+      <span>
+        {localCount} run(s) from before you signed in are saved in this browser.
+      </span>
+      <button
+        type="button"
+        className="optimize-button"
+        disabled={importing}
+        onClick={async () => {
+          setImporting(true);
+          await importLocal();
+          setImporting(false);
+        }}
+      >
+        {importing ? "Importing…" : "Import to my account"}
+      </button>
+    </div>
+  );
+
+  if (!records)
+    return (
+      <p role="status" aria-busy="true">
+        Loading history…
+      </p>
+    );
 
   if (!records.length)
     return (
-      <div className="activity-card">
-        <h2>No history yet</h2>
-        <p>Analyze a prompt to record its token counts here.</p>
-        <Link href="/optimizer">Open optimizer</Link>
-      </div>
+      <>
+        {banner}
+        {importBanner}
+        {error && (
+          <p role="alert" className="error-banner">
+            {error}
+          </p>
+        )}
+        <div className="activity-card">
+          <h2>No history yet</h2>
+          <p>Analyze a prompt to record its token counts here.</p>
+          <Link href="/optimizer">Open optimizer</Link>
+        </div>
+      </>
     );
 
   return (
     <>
+      {banner}
+      {importBanner}
+      {error && (
+        <p role="alert" className="error-banner">
+          {error}
+        </p>
+      )}
       <div className="history-controls">
         <label>
           Search history
@@ -102,6 +169,38 @@ export function HistoryTable() {
             <option value="savings">Most tokens saved</option>
           </select>
         </label>
+        <div className="history-clear">
+          {confirmClear ? (
+            <>
+              <span>Delete all {records.length} runs?</span>
+              <button
+                type="button"
+                className="danger-button"
+                onClick={async () => {
+                  await clear();
+                  setConfirmClear(false);
+                }}
+              >
+                Yes, delete all
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setConfirmClear(false)}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setConfirmClear(true)}
+            >
+              <Trash2 size={14} aria-hidden /> Clear history
+            </button>
+          )}
+        </div>
       </div>
 
       {visible.length === 0 ? (
@@ -111,16 +210,20 @@ export function HistoryTable() {
           <table className="history-table">
             <thead>
               <tr>
-                {COLUMNS.map((label) => (
-                  <th key={label} scope="col">
-                    {label}
+                {COLUMNS.map((label, index) => (
+                  <th key={label || index} scope="col">
+                    {label || <span className="visually-hidden">Actions</span>}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {visible.map((record) => (
-                <HistoryRow key={record.id} record={record} />
+                <HistoryRow
+                  key={record.id}
+                  record={record}
+                  onDelete={() => remove(record.id)}
+                />
               ))}
             </tbody>
           </table>
@@ -130,9 +233,16 @@ export function HistoryTable() {
   );
 }
 
-function HistoryRow({ record }: { record: HistoryRecord }) {
+function HistoryRow({
+  record,
+  onDelete,
+}: {
+  record: HistoryRecord;
+  onDelete: () => void;
+}) {
   const hasText =
-    record.original_text !== undefined && record.optimized_text !== undefined;
+    typeof record.original_text === "string" &&
+    typeof record.optimized_text === "string";
 
   return (
     <tr>
@@ -141,7 +251,10 @@ function HistoryRow({ record }: { record: HistoryRecord }) {
           {new Date(record.created_at).toLocaleString()}
         </time>
       </td>
-      <td>{record.model}</td>
+      <td>
+        {record.model}
+        {record.level && <span className="muted"> · {record.level}</span>}
+      </td>
       <td>{record.original_tokens}</td>
       <td>{record.optimized_tokens}</td>
       <td>
@@ -165,6 +278,19 @@ function HistoryRow({ record }: { record: HistoryRecord }) {
         ) : (
           <span className="muted">Token counts only</span>
         )}
+      </td>
+      <td>
+        <button
+          type="button"
+          className="icon-button"
+          onClick={onDelete}
+          aria-label={`Delete run from ${new Date(
+            record.created_at,
+          ).toLocaleString()}`}
+          title="Delete this run"
+        >
+          <Trash2 size={15} aria-hidden />
+        </button>
       </td>
     </tr>
   );

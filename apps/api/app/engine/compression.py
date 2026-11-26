@@ -226,6 +226,27 @@ def _match_case(original: str, replacement: str) -> str:
     return replacement[:1].upper() + replacement[1:] if original[:1].isupper() else replacement
 
 
+def _tidy_prose(body: str) -> str:
+    """Clean up after removals, on a whole line body, never inside `code` spans.
+
+    Only the first prose piece is at the start of the line; later pieces follow a
+    code span, so their leading spaces are meaningful and must be kept.
+    """
+    parts = re.split(r"(`[^`]*`)", body)
+    for index, part in enumerate(parts):
+        if part.startswith("`"):
+            continue
+        part = re.sub(r"(?<=[.!?])\s+(?=[.!?]|$)", "", part)  # space before nothing
+        part = re.sub(r"[ \t]+([,.!?])", r"\1", part)  # space before punctuation
+        part = re.sub(r"[ \t]{2,}", " ", part)
+        part = re.sub(r"([.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), part)
+        if index == 0:
+            part = re.sub(r"^[,\s]+", "", part)
+            part = part[:1].upper() + part[1:]
+        parts[index] = part
+    return "".join(parts).rstrip()
+
+
 def _phrases(lines: list[str], result: CompressionResult) -> list[str]:
     def fillers(text: str) -> str:
         def drop(match: re.Match) -> str:
@@ -233,13 +254,7 @@ def _phrases(lines: list[str], result: CompressionResult) -> list[str]:
             return ""
 
         new = _LEADING_ASK_RE.sub(lambda m: (drop(m), m.group(1))[1], text)
-        new = _FILLER_RE.sub(drop, new)
-        if new != text:
-            # Re-capitalize sentence starts and tidy punctuation left behind.
-            new = re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), new)
-            new = re.sub(r"\s+([,.!?])", r"\1", new)
-            new = re.sub(r"^[,\s]+", "", new)
-        return new
+        return _FILLER_RE.sub(drop, new)
 
     def wordy(text: str) -> str:
         def swap(match: re.Match) -> str:
@@ -259,6 +274,8 @@ def _phrases(lines: list[str], result: CompressionResult) -> list[str]:
         prefix = prefix_match.group(1) if prefix_match else indent
         body = line[len(prefix) :]
         new_body = _edit_prose(body, lambda part: wordy(fillers(part)))
+        if new_body != body:
+            new_body = _tidy_prose(new_body)
         if body.strip() and not new_body.strip():
             result.removed_lines += 1  # the line was only filler ("Thank you!")
             continue

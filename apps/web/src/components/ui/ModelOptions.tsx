@@ -5,8 +5,20 @@ const PROVIDERS: Record<ModelInfo["provider"], string> = {
   anthropic: "Anthropic Claude (exact count via Anthropic API)",
 };
 
-/** `<option>`s grouped by provider. Unavailable models are shown but disabled. */
-export function ModelOptions({ models }: { models: ModelInfo[] }) {
+function unavailableReason(model: ModelInfo, signedIn: boolean): string | null {
+  if (!model.available) return "needs server API key";
+  if (model.requires_login && !signedIn) return "sign in to use";
+  return null;
+}
+
+/** `<option>`s grouped by provider. Unusable models are shown but disabled. */
+export function ModelOptions({
+  models,
+  signedIn = false,
+}: {
+  models: ModelInfo[];
+  signedIn?: boolean;
+}) {
   const groups = Object.keys(PROVIDERS) as ModelInfo["provider"][];
   return (
     <>
@@ -15,17 +27,20 @@ export function ModelOptions({ models }: { models: ModelInfo[] }) {
         if (!items.length) return null;
         return (
           <optgroup key={provider} label={PROVIDERS[provider]}>
-            {items.map((model) => (
-              <option
-                key={model.id}
-                value={model.id}
-                disabled={!model.available}
-                title={model.note}
-              >
-                {model.label}
-                {model.available ? "" : " — needs API key"}
-              </option>
-            ))}
+            {items.map((model) => {
+              const reason = unavailableReason(model, signedIn);
+              return (
+                <option
+                  key={model.id}
+                  value={model.id}
+                  disabled={reason !== null}
+                  title={model.note}
+                >
+                  {model.label}
+                  {reason ? ` — ${reason}` : ""}
+                </option>
+              );
+            })}
           </optgroup>
         );
       })}

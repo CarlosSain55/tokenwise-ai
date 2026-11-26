@@ -11,8 +11,10 @@ tokenwise-ai/
 │   ├── api/                      FastAPI backend (Python 3.11+)
 │   │   ├── app/
 │   │   │   ├── main.py           App factory: middleware + routers
-│   │   │   ├── core/config.py    Settings from .env (DB, CORS, rate limits)
-│   │   │   ├── api/              Router assembly (/api/v1): /health, /models, /stats
+│   │   │   ├── core/config.py    Settings from .env (DB, CORS, rate limits, sign-in)
+│   │   │   ├── core/auth.py      Verifies sign-in tokens issued by the web app
+│   │   │   ├── api/              Router assembly (/api/v1): /health, /models, /stats,
+│   │   │   │                     /tokens/count, /me, /me/history
 │   │   │   ├── engine/           Pure HACO algorithms (no HTTP, no DB)
 │   │   │   │   ├── models.py         model registry (single source of truth)
 │   │   │   │   ├── tokenizer.py      count_tokens(): tiktoken or Claude API
@@ -31,12 +33,15 @@ tokenwise-ai/
 │   │   │   │   ├── optimization/ router.py → service.py → schemas.py
 │   │   │   │   └── context/      router.py → service.py → schemas.py
 │   │   │   ├── middleware/       Request-size and rate limiting (pure ASGI)
-│   │   │   └── db/               SQLAlchemy: analysis_runs table + metrics.py
+│   │   │   └── db/               SQLAlchemy tables (analysis_runs, users, user_runs),
+│   │   │                         metrics.py, users.py, migrate.py
+│   │   ├── migrations/           Alembic migrations (run automatically at startup)
 │   │   ├── tests/                pytest suite
 │   │   └── scripts/              benchmark_haco.py → reports/
 │   └── web/                      Next.js frontend
 │       └── src/
-│           ├── app/              Routes only (thin pages)
+│           ├── auth.ts           Auth.js config (Google, GitHub, local dev login)
+│           ├── app/              Routes only (thin pages) + /signin, /api/auth, /api/token
 │           ├── features/<name>/  components/, api.ts, types.ts
 │           │   ├── optimizer/    Prompt Optimizer
 │           │   ├── context/      Context Selection
@@ -47,10 +52,21 @@ tokenwise-ai/
 │           │   ├── ui/           Panel, MetricGrid, ProgressBar, ModelOptions
 │           │   └── brand/        Logo
 │           ├── hooks/            useCopyToClipboard
+│           ├── lib/session.tsx   Sign-in state (AuthProvider, useAuth)
+│           ├── lib/apiToken.ts   Short-lived API token cache
+│           ├── lib/diff.ts       Word-level Myers diff (undo per edit)
+│           ├── lib/chunk.ts      Document auto-split
 │           ├── lib/              api.ts (fetch + errors), models.ts, format.ts
-│           └── styles/           CSS, imported in order by app/globals.css
+│           ├── styles/           CSS, imported in order by app/globals.css
+│           └── (e2e/, playwright.config.ts, vitest.config.mts: tests)
 └── docs/
 ```
+
+## Sign-in flow
+
+Browser → Auth.js (Google/GitHub) → session cookie on the website → `/api/token` issues a
+10-minute HS256 token → browser sends `Authorization: Bearer` to FastAPI → `core/auth.py`
+verifies it and finds/creates the `users` row. Guests send no token.
 
 ## Layering rules
 

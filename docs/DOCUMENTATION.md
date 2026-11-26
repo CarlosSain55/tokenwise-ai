@@ -1,6 +1,6 @@
 # TokenWise AI — Full Documentation
 
-**Version 0.2.0** · Less noise. More signal.
+**Version 0.3.0** · Less noise. More signal.
 
 TokenWise measures and reduces the number of tokens in prompts sent to large language
 models (LLMs). It has two tools:
@@ -10,8 +10,9 @@ models (LLMs). It has two tools:
 - **Context Selection**: given a question and many blocks of reference text, picks the
   most relevant blocks that fit a token budget, always keeping blocks marked as mandatory.
 
-It runs locally, needs no API keys for its core features, and never stores prompt text on
-the server.
+It runs locally and needs no API keys for its core features. Guests can use everything
+except Claude models; signing in with Google or GitHub adds history on every device,
+higher limits and Claude token counts. Prompt text is only stored when a user opts in.
 
 ---
 
@@ -32,6 +33,8 @@ the server.
 13. [Troubleshooting](#13-troubleshooting)
 14. [Known limitations](#14-known-limitations)
 15. [Glossary](#15-glossary)
+16. [Sign-in setup](#16-sign-in-setup)
+17. [Quality evaluation](#17-quality-evaluation)
 
 ---
 
@@ -50,7 +53,7 @@ the server.
 ```powershell
 # Frontend (repository root)
 npm install
-Copy-Item apps/web/.env.example apps/web/.env.local
+Copy-Item apps/web/.env.example apps/web/.env.local   # then fill in the secrets (section 16)
 
 # Backend
 cd apps/api
@@ -108,13 +111,14 @@ The results show:
 
 | Panel | Content |
 |---|---|
-| Optimized prompt | The compressed text, with a copy button |
-| Optimization results | Input tokens, optimized tokens, tokens saved, % reduction |
+| Optimized prompt | **Changes** view: removed text struck through in red, new text in green. **Click any edit to undo it** (click again to re-apply); the edited version is re-measured automatically. **Clean** view shows the final text. Copy copies exactly what you see. **Use as input** sends it back for another pass. |
+| Optimization results | Input tokens, optimized tokens, tokens saved, % reduction, and **cost per 1,000 requests** at the model's list input price |
 | What changed | Each rule that fired and how many times |
 | Similar lines to review | Pairs of lines that look redundant (advisory; nothing removed). Pairs where one line negates the other are flagged as possible opposite meanings. |
 
-Tick **Save prompt text for this run** to keep the original and optimized text in this
-browser's history. Otherwise only token counts are saved.
+Tick **Save prompt text with this run** to keep the original and optimized text in your
+history (your account when signed in, otherwise this browser). Otherwise only token
+counts are saved. Claude models are available only when signed in.
 
 **Example (Balanced):**
 
@@ -137,7 +141,10 @@ To test it, write a few unit tests and a short explanation.
 ### 2.2 Context Selection (`/context`)
 
 1. Enter the **User query** (the question you will ask the LLM).
-2. Paste **Context blocks**, separated by a line containing only `---`.
+2. Paste **Context blocks**, separated by a line containing only `---`, or paste a whole
+   document and click **Split automatically** (paragraphs, headings kept with their
+   text, about 800 characters per block), or **Upload file** (.txt, .md, .csv, .json,
+   .log, .html, .xml, .yaml, up to 2 MB; read in your browser).
 3. Optionally tick blocks under **Mandatory context protection**; these are always kept.
 4. Set the **Token budget** (maximum tokens for the selected context, 1–8192).
 5. Choose **Model** and **Relevance ranking**:
@@ -161,10 +168,19 @@ Results:
   - Totals and a savings chart for your last 20 runs in this browser.
   - **All users on this server**: anonymous totals from the API database.
 - **History**:
-  - Search, filter by model, and sort past runs.
+  - Search, filter by model, sort, delete single runs or clear everything.
   - Runs saved with text can be expanded and reused with **Reuse optimized prompt**.
+  - Guests: the latest 20 runs in this browser. Signed-in users: up to 500 runs in the
+    account. After signing in, **Import to my account** moves runs from this browser.
 
-### 2.4 Theme
+### 2.4 Accounts
+
+Click **Sign in** in the top bar. Sign-in uses Google or GitHub (no passwords are
+stored by TokenWise). Locally, a **Developer login** (name only) can be enabled for
+testing. Signed-in users get history on every device, higher rate limits and Claude
+models. The top bar also shows whether the API is reachable (**API online/offline**).
+
+### 2.5 Theme
 
 Use the **Dark / Light** button in the dashboard top bar. The choice is remembered and
 applied before the page paints. Without a saved choice, the OS setting is used.
@@ -185,7 +201,7 @@ applied before the page paints. Without a saved choice, the OS setting is used.
 │  Middleware:  CORS  →  Rate limit  →  Request-size limit        │
 │                                                                 │
 │  api/router.py (/api/v1)                                        │
-│   ├─ /health  /models  /stats                                   │
+│   ├─ /health  /models  /stats  /tokens/count  /me  /me/history                                   │
 │   ├─ features/optimization   router → service → schemas         │
 │   └─ features/context        router → service → schemas         │
 │                     │                         │                 │
@@ -208,7 +224,8 @@ applied before the page paints. Without a saved choice, the OS setting is used.
 | `features/*/service.py` | One use case end-to-end | engine, schemas |
 | `features/*/schemas.py` | Request/response validation (Pydantic) | engine (types only) |
 | `engine/*` | Algorithms. **No** FastAPI, **no** database | other engine modules |
-| `db/*` | SQLAlchemy models and metric queries | core |
+| `db/*` | SQLAlchemy models, user history and metric queries | core |
+| `core/auth.py` | Verifies sign-in tokens from the web app | core, db |
 
 Frontend rules:
 - `app/` pages only combine a layout with a feature component.
@@ -574,7 +591,27 @@ The server's capabilities. The web app builds its model menu from this.
 | `query_term_coverage`, `missing_query_terms`, `relevant_excluded_indices`, `review_required`, `quality_warnings` | Diagnostics (5.10) |
 | `warnings` | General caveats |
 
-### 6.5 `GET /stats`
+### 6.5 `POST /tokens/count`
+
+`{ "text": "...", "model": "gpt-4o-mini" }` → `{ "model": "gpt-4o-mini", "tokens": 2 }`.
+Used to re-measure a prompt after the user undoes edits. Same limits as the optimizer.
+
+### 6.6 Account (`/me`), requires `Authorization: Bearer <token>`
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/me` | The signed-in user (`id`, `email`, `name`, `created_at`); created on first visit |
+| GET | `/me/history?limit=100` | Newest runs first (max 500 kept per user) |
+| POST | `/me/history` | `{ "runs": [ {model, level, original_tokens, optimized_tokens, saved_tokens, reduction_percentage, original_text?, optimized_text?, created_at?} ] }`, 1 to 50 runs |
+| DELETE | `/me/history/{id}` | Delete one run (404 if it is not yours) |
+| DELETE | `/me/history` | Delete all of your runs |
+
+**Where tokens come from:** after Google/GitHub sign-in, the website's `/api/token` route
+issues an HS256 token valid for 10 minutes. It carries `sub` (`github:123`), `email`,
+`name`, `iss=tokenwise-web` and `aud=tokenwise-api`, and is signed with `API_TOKEN_SECRET`.
+FastAPI verifies the signature, issuer, audience and expiry.
+
+### 6.7 `GET /stats`
 
 Anonymous aggregates only. Individual runs are never returned.
 
@@ -590,18 +627,19 @@ Anonymous aggregates only. Individual runs are never returned.
 }
 ```
 
-### 6.6 Errors
+### 6.8 Errors
 
 | Status | When | Body |
 |---|---|---|
 | 400 | Invalid `Content-Length` header | `{"detail": "Invalid Content-Length"}` |
+| 401 | Not signed in for an account feature or a Claude model, or token expired/invalid | `{"detail": {"code": "LOGIN_REQUIRED" or "INVALID_TOKEN", "message"}}` |
 | 409 | Mandatory blocks exceed the budget | `{"detail": {"code": "MANDATORY_BUDGET_INSUFFICIENT", "message", "token_budget", "mandatory_tokens_required", "mandatory_indices"}}` |
 | 413 | Body larger than `MAX_REQUEST_BYTES` | `{"detail": "Request body too large"}` |
 | 422 | Validation failed (limits, unknown or unavailable model, hybrid unavailable) | FastAPI validation list or `{"detail": "..."}` |
 | 429 | Rate limit exceeded | `{"detail": "Rate limit exceeded. Try again later."}` + `Retry-After` header |
 | 503 | Claude counting failed (network, key, Anthropic rate limit) | `{"detail": {"code": "TOKEN_COUNT_UNAVAILABLE", "message"}}` |
 
-### 6.7 Example with curl
+### 6.9 Example with curl
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v1/optimization/analyze \
@@ -620,6 +658,10 @@ Every setting is an environment variable. Real environment variables override `.
 | Variable | Default | Purpose |
 |---|---|---|
 | `DATABASE_URL` | `sqlite:///./tokenwise.db` | SQLAlchemy URL. MySQL: `mysql+pymysql://user:pass@host:3306/tokenwise` |
+| `RUN_MIGRATIONS_ON_STARTUP` | `true` | Apply Alembic migrations when the API starts |
+| `API_TOKEN_SECRET` | *(empty)* | Shared with the website; verifies sign-in tokens. Empty = sign-in off |
+| `CLAUDE_REQUIRES_LOGIN` | `true` | Claude models only for signed-in users (they use your Anthropic quota) |
+| `RATE_LIMIT_USER_REQUESTS` | `120` | Per-account limit for signed-in users (guests use `RATE_LIMIT_REQUESTS`) |
 | `RECORD_METRICS` | `true` | Store anonymous token counts per run |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed website origins |
 | `ANTHROPIC_API_KEY` | *(empty)* | Enables Claude models (needs `claude` extra) |
@@ -638,6 +680,15 @@ Every setting is an environment variable. Real environment variables override `.
 | Variable | Default | Purpose |
 |---|---|---|
 | `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:8000` | API base URL. Baked in at **build time**, so rebuild after changing it. |
+| `AUTH_SECRET` | *(empty)* | Auth.js session secret (32+ random characters) |
+| `API_TOKEN_SECRET` | *(empty)* | Same value as the API's `API_TOKEN_SECRET` |
+| `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` | *(empty)* | GitHub OAuth app; enables "Continue with GitHub" |
+| `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | *(empty)* | Google OAuth client; enables "Continue with Google" |
+| `AUTH_DEV_LOGIN` | `false` | `true` shows a name-only login for local testing. Ignored in production builds. |
+| `NEXT_DIST_DIR` | `.next` | Build folder (end-to-end tests use `.next-e2e`) |
+
+Sign-in is active only when `AUTH_SECRET`, `API_TOKEN_SECRET` and at least one provider
+are set; otherwise the app runs in guest-only mode and the Sign in button is hidden.
 
 ---
 
@@ -684,7 +735,9 @@ Every setting is an environment variable. Real environment variables override `.
 
 | Data | Location | Retention |
 |---|---|---|
-| Prompt text, queries, context | **Not stored** on the server | — |
+| Prompt text, queries, context | **Not stored** on the server, except history text a signed-in user opted in to save | — |
+| Account (provider id, email, name) | Server DB table `users` | Until deleted |
+| Signed-in history (counts, optional text) | Server DB table `user_runs` | Newest 500 per user; the user can delete any or all |
 | Token counts per run (feature, model, strategy, counts, %) | Server DB table `analysis_runs` | Until deleted; turn off with `RECORD_METRICS=false` |
 | Your last 20 runs (counts) | Browser localStorage | Until you clear site data |
 | Prompt text for a run | Browser localStorage, **only** with the per-run opt-in | Same |
@@ -707,11 +760,12 @@ Every setting is an environment variable. Real environment variables override `.
 | Input validation | Pydantic: lengths, byte size, NUL characters, index ranges, model availability |
 | CORS | Only `CORS_ORIGINS`; `GET`/`POST` only; `Content-Type` header only; no credentials |
 | Secrets | `.env` files are git-ignored |
+| Sign-in | Google/GitHub via Auth.js; TokenWise stores no passwords. The API accepts only short-lived HS256 tokens with the right issuer/audience. Sign-in redirects only go to paths on this site. |
+| Per-user isolation | Every `/me` query filters by the signed-in user; deleting someone else's run returns 404 |
+| Paid quota | Claude counting is limited to signed-in users |
 
-**Before public hosting, add:**
-- Authentication.
-- Database migrations (Alembic).
-- A reviewed CORS list.
+**Before public hosting:** use real OAuth apps (not the developer login), long random
+secrets, a hosted database (not SQLite on serverless) and a reviewed CORS list.
 
 ---
 
@@ -719,7 +773,7 @@ Every setting is an environment variable. Real environment variables override `.
 
 ```powershell
 # Backend (apps/api)
-.\.venv\Scripts\python.exe -m pytest -q          # 127 tests
+.\.venv\Scripts\python.exe -m pytest -q          # 142 tests
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format --check app tests
 .\.venv\Scripts\python.exe scripts\benchmark_haco.py
@@ -729,7 +783,21 @@ npm run typecheck
 npm run lint
 npm run build
 npm run format:check
+npm run test --workspace @tokenwise/web      # 22 unit tests (Vitest)
+
+# End-to-end (apps/web): starts its own API (port 8100) and website (port 3100)
+npx playwright install chromium              # once
+npx playwright test                          # 9 browser tests
 ```
+
+The end-to-end tests run the real API and website in Chromium: optimizer (diff, undo,
+cost), input limits, context auto-split and upload, guest history, sign-in, import, account
+history and reuse, sign-out, dashboard, theme persistence, and phone-width layout. **Any
+browser console error fails the test.** They use their own build folder and database,
+so they can run while your normal dev servers are open.
+
+**CI:** `.github/workflows/ci.yml` runs the API checks, web checks and the end-to-end
+suite on every push and pull request.
 
 `tests/conftest.py` isolates the suite:
 - It uses a temporary SQLite database.
@@ -746,6 +814,9 @@ The Claude, embedding and Redis tests use **fakes**, so no network access is nee
 | Quality and prompts | `test_quality.py`, `test_quality_api.py`, `test_prompt_composer.py`, `test_token_savings.py`, `test_context_api.py` |
 | Similarity | `test_jaccard.py` |
 | Security and infrastructure | `test_security_validation.py`, `test_request_size_security.py`, `test_rate_limit_security.py`, `test_cors_security.py`, `test_shared_infra.py` |
+| Sign-in, history, migrations | `test_auth_and_history.py` |
+| Web unit tests | `apps/web/src/lib/__tests__/` (diff property test, chunking, costs, errors, history validation) |
+| End-to-end | `apps/web/e2e/app.spec.ts` |
 
 ---
 
@@ -846,6 +917,12 @@ include the router in `app/api/router.py`. Keep algorithms in `engine/`.
 | Port 8000 or 3000 in use | An old process is still running | Close the old terminal or kill the process |
 | Activation script blocked on Windows | Execution policy | Call `.\.venv\Scripts\python.exe` directly, as shown above |
 | Production site still calls localhost | `NEXT_PUBLIC_API_URL` changed after the build | Set it, then rebuild and redeploy |
+| No **Sign in** button | Sign-in not configured | Set `AUTH_SECRET`, `API_TOKEN_SECRET` (same in both apps) and a provider (section 16) |
+| "Your session expired. Sign in again." | API and website `API_TOKEN_SECRET` differ, or clock skew | Make the secrets identical; restart both apps |
+| Sign-in shows "Configuration" error | Wrong OAuth callback URL or missing `AUTH_SECRET` | Check the callback URLs in section 16 |
+| `npm install` fails with "Cannot read properties of null (reading 'edgesOut')" | Bug in npm 10 | Run `npx npm@11 install` (CI uses npm 11) |
+| "Another next dev server is already running" | A dev server is open in the same folder | Use that server, or stop it first |
+| `npm ci` fails with `EPERM` on Windows | A running dev server locks files in `node_modules` | Stop `npm run dev`, then retry |
 
 ---
 
@@ -867,9 +944,10 @@ include the router in `app/api/router.py`. Keep algorithms in `engine/`.
 - **Claude counting needs the network and a key, and sends text to Anthropic.**
 - **Token counts cover text only.** Chat formatting and system overhead added by
   providers at request time are not included.
-- **No authentication.** Add it before exposing the API publicly.
-- **Tables are created automatically on startup.** Use Alembic migrations for production
-  schema changes.
+- **Developer login is for local testing only.** It is disabled in production builds;
+  use Google/GitHub sign-in for real users.
+- **Prices are list prices** (`PRICES_AS_OF` in `engine/models.py`) for input tokens only;
+  update them when providers change prices.
 
 ---
 
@@ -893,3 +971,67 @@ include the router in `app/api/router.py`. Keep algorithms in `engine/`.
 | **Token budget** | Maximum tokens allowed for the selected context |
 | **Greedy knapsack** | Fill a budget by taking the best-ranked items that still fit |
 | **Fail open** | If the rate-limit store is down, allow requests instead of blocking everyone |
+
+---
+
+## 16. Sign-in setup
+
+Sign-in is optional. Without it, everyone is a guest.
+
+**1. Secrets (both apps).** Generate two random values, for example with
+`python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+
+| File | Setting |
+|---|---|
+| `apps/web/.env.local` | `AUTH_SECRET=<random 1>` |
+| `apps/web/.env.local` | `API_TOKEN_SECRET=<random 2>` |
+| `apps/api/.env` | `API_TOKEN_SECRET=<random 2>` (same value) |
+
+**2. Local testing without OAuth:** add `AUTH_DEV_LOGIN=true` to `apps/web/.env.local`
+and restart. The sign-in page then offers a name-only login. It never works in
+production builds.
+
+**3. GitHub:**
+1. GitHub → Settings → Developer settings → OAuth Apps → **New OAuth App**.
+2. Homepage URL: `http://localhost:3000`.
+3. Authorization callback URL: `http://localhost:3000/api/auth/callback/github`.
+4. Copy the Client ID and a new client secret into `AUTH_GITHUB_ID` and
+   `AUTH_GITHUB_SECRET`.
+
+**4. Google:**
+1. Google Cloud Console → APIs & Services → Credentials → **Create OAuth client ID**
+   (type: Web application).
+2. Authorized redirect URI: `http://localhost:3000/api/auth/callback/google`.
+3. Copy the values into `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`.
+
+**5. Restart both apps.** The top bar shows **Sign in**.
+
+**In production**, register the same callback paths on your real domain (for example
+`https://your-site.example/api/auth/callback/github`), set all of the above as
+environment variables on the host, and set `AUTH_DEV_LOGIN=false`.
+
+---
+
+## 17. Quality evaluation
+
+`apps/api/scripts/evaluate_quality.py` checks the core claim: compressed prompts get
+answers as good as the originals. For each of the 20 prompts in `scripts/eval_prompts.json`:
+
+1. Compress it.
+2. Ask Claude to answer both versions.
+3. Ask Claude to judge whether the compressed answer satisfies everything the original
+   asked for.
+
+```powershell
+cd apps/api
+.\.venv\Scripts\python.exe scripts\evaluate_quality.py                 # plan + cost only
+.\.venv\Scripts\python.exe scripts\evaluate_quality.py --yes           # run (needs ANTHROPIC_API_KEY)
+.\.venv\Scripts\python.exe scripts\evaluate_quality.py --yes --level aggressive --limit 5
+```
+
+- **Without `--yes`** it only shows the plan: about 20% token savings at Balanced, and 60
+  API calls.
+- **With `--yes`** it calls the API (this costs money) and writes
+  `reports/quality_eval.json` with the equivalence rate and every failed case.
+
+Add your own real prompts to the JSON file for a more meaningful result.

@@ -40,6 +40,26 @@ def test_inline_code_is_preserved():
     assert "`please  --in order to`" in compress(text, "balanced").text
 
 
+def test_space_after_inline_code_survives_filler_removal():
+    text = "Explain `let` and `var` in JavaScript. Please do not mention TypeScript."
+    result = compress(text, "balanced").text
+    assert "`var` in JavaScript" in result
+    assert result.endswith("Do not mention TypeScript.")
+
+
+def test_no_trailing_space_after_removed_closing_thanks():
+    result = compress("Keep it under 80 words. Thank you!", "balanced").text
+    assert result == "Keep it under 80 words."
+
+
+def test_untouched_lines_are_byte_identical():
+    text = "lowercase start stays lowercase.\nAnother  line   with spaces kept? no."
+    # Only whitespace may change; wording and capitalization never do.
+    assert compress(text, "balanced").text == (
+        "lowercase start stays lowercase.\nAnother line with spaces kept? no."
+    )
+
+
 def test_opposite_instructions_are_both_kept():
     text = "Allow external libraries.\nDo not allow external libraries."
     for level in ("safe", "balanced", "aggressive"):

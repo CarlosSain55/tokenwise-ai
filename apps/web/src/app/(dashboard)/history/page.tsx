@@ -11,7 +11,7 @@ export default function HistoryPage() {
       <PageHeader
         kicker="OPTIMIZATION LOG"
         title="History"
-        description="Recent local optimization runs. Prompt text is kept only when you opt in."
+        description="Your past optimizations. Prompt text is kept only for runs where you opted in."
       />
       <HistoryTable />
     </DashboardShell>

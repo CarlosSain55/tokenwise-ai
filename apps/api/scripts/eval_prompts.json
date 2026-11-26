@@ -1,0 +1,22 @@
+[
+  "Hello! Could you please explain what a Python decorator is and give one short example? Thank you so much!",
+  "I would like you to write a SQL query that returns the ten most recent orders. Please make sure that the query uses an index-friendly ORDER BY. Thanks in advance!",
+  "Please summarize the following in three bullet points: Remote work increases flexibility but can reduce spontaneous collaboration. Companies are experimenting with hybrid schedules. Please summarize in three bullet points.",
+  "Can you please tell me the difference between TCP and UDP? In order to keep it simple, please use an analogy.",
+  "Kindly translate 'Good morning, how are you?' into Spanish and French. Please keep the translations informal.",
+  "I want you to act as a code reviewer. Please review this function and point out bugs:\n```python\ndef avg(xs):\n    return sum(xs) / len(xs)\n```\nPlease be concise.",
+  "Please write a haiku about autumn rain. Do not use the word 'leaves'.",
+  "Could you please list five healthy breakfast ideas that take less than 10 minutes? Please include rough calorie counts.",
+  "Explain recursion to a 10-year-old. Explain recursion to a 10-year-old. Use an example with stairs.",
+  "I would really appreciate it if you could explain what an API rate limit is, due to the fact that I am new to web development.",
+  "Please convert 72 degrees Fahrenheit to Celsius and show the formula. Please round to one decimal place.",
+  "Write a polite email declining a meeting invitation for Friday. Please keep it under 80 words. Thank you!",
+  "Please explain the difference between `let`, `const` and `var` in JavaScript. Please do not mention TypeScript.",
+  "Can you please give me three tips for improving sleep quality? Basically, I keep waking up at 3am.",
+  "In order to prepare for an interview, please give me five common questions about Python generators, as well as short answers.",
+  "Please answer with only 'yes' or 'no': Is 97 a prime number?",
+  "Kindly describe the water cycle in four steps. Please use simple language. Please use simple language.",
+  "I need you to write a regular expression that matches a US ZIP code (5 digits, optionally followed by a dash and 4 digits). Please explain each part.",
+  "Please compare REST and GraphQL in a short table with three rows. Thank you in advance.",
+  "Could you please rewrite this sentence to be more formal: 'hey, we gotta push the release to next week, sorry!'"
+]

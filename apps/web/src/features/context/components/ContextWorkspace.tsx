@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Layers3, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useRef, useState } from "react";
+import { FileUp, Layers3, RefreshCw, Scissors } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ModelOptions, RemoteCountingNote } from "@/components/ui/ModelOptions";
 import {
@@ -10,6 +11,10 @@ import {
   useCapabilities,
   type ModelChoice,
 } from "@/lib/models";
+import { ApiError } from "@/lib/api";
+import { BLOCK_JOINER, chunkText } from "@/lib/chunk";
+import { formatNumber } from "@/lib/format";
+import { useAuth } from "@/lib/session";
 import { selectContexts } from "../api";
 import {
   BLOCK_SEPARATOR,
@@ -31,6 +36,11 @@ const SAMPLE_CONTEXTS = [
 ].join("\n---\n");
 
 const PREVIEW_CHARS = 140;
+const MAX_BLOCKS = 500;
+const MAX_TOTAL_CHARS = 100_000;
+const MAX_FILE_BYTES = 2_000_000;
+const ACCEPTED_FILES =
+  ".txt,.md,.markdown,.csv,.json,.log,.html,.htm,.xml,.yaml,.yml";
 
 function splitBlocks(input: string): string[] {
   return input.split(BLOCK_SEPARATOR).filter((part) => part.trim());
@@ -46,7 +56,14 @@ export function ContextWorkspace() {
   const [mandatoryIndices, setMandatoryIndices] = useState<number[]>([]);
   const [result, setResult] = useState<ContextSelectionResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    message: string;
+    login?: boolean;
+  } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const { status } = useAuth();
+  const signedIn = status === "authenticated";
 
   // Same block boundaries are sent to the API, so indices stay aligned.
   const contextBlocks = useMemo(
@@ -55,13 +72,62 @@ export function ContextWorkspace() {
   );
   const budgetValid =
     Number.isInteger(budget) && budget >= 1 && budget <= MAX_TOKEN_BUDGET;
+  const totalChars = contextBlocks.reduce(
+    (sum, block) => sum + block.length,
+    0,
+  );
+  const tooMuch =
+    contextBlocks.length > MAX_BLOCKS || totalChars > MAX_TOTAL_CHARS;
   const canSubmit =
-    !loading && budgetValid && query.trim() !== "" && contextBlocks.length > 0;
+    !loading &&
+    budgetValid &&
+    !tooMuch &&
+    query.trim() !== "" &&
+    contextBlocks.length > 0;
 
   /** Any input change invalidates the previous result. */
   function invalidate() {
     setResult(null);
     setError(null);
+  }
+
+  function replaceContexts(next: string, message?: string) {
+    setContextInput(next);
+    setMandatoryIndices([]);
+    invalidate();
+    setNotice(message ?? null);
+  }
+
+  function splitAutomatically() {
+    // Re-split everything, including blocks the user already separated.
+    const chunks = chunkText(contextInput.split(BLOCK_SEPARATOR).join("\n\n"));
+    replaceContexts(
+      chunks.join(BLOCK_JOINER),
+      `Split into ${chunks.length} block(s) by paragraph.`,
+    );
+  }
+
+  async function loadFile(file: File) {
+    if (file.size > MAX_FILE_BYTES) {
+      setError({
+        message: "That file is larger than 2 MB. Use a smaller excerpt.",
+      });
+      return;
+    }
+    try {
+      const text = await file.text();
+      const chunks = chunkText(text);
+      if (!chunks.length) {
+        setError({ message: "The file is empty." });
+        return;
+      }
+      replaceContexts(
+        chunks.join(BLOCK_JOINER),
+        `Loaded “${file.name}” as ${chunks.length} block(s).`,
+      );
+    } catch {
+      setError({ message: "Could not read that file as text." });
+    }
   }
 
   function toggleMandatory(index: number, checked: boolean) {
@@ -75,7 +141,10 @@ export function ContextWorkspace() {
 
   async function analyze() {
     if (!canSubmit) {
-      setError("Enter a query, at least one context block and a valid budget.");
+      setError({
+        message:
+          "Enter a query, at least one context block and a valid budget.",
+      });
       return;
     }
     setLoading(true);
@@ -92,7 +161,10 @@ export function ContextWorkspace() {
         }),
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Request failed.");
+      setError({
+        message: cause instanceof Error ? cause.message : "Request failed.",
+        login: cause instanceof ApiError && cause.code === "LOGIN_REQUIRED",
+      });
     } finally {
       setLoading(false);
     }
@@ -120,24 +192,60 @@ export function ContextWorkspace() {
           />
         </label>
 
-        <label className="field">
-          <span className="field-label">Context blocks</span>
-          <span className="field-hint">
-            Separate each block with a line containing only <code>---</code>.{" "}
-            {contextBlocks.length} block(s) detected.
+        <div className="field">
+          <div className="field-label-row">
+            <label className="field-label" htmlFor="context-blocks">
+              Context blocks
+            </label>
+            <span className="button-group">
+              <button
+                type="button"
+                className="text-button"
+                disabled={loading || !contextInput.trim()}
+                onClick={splitAutomatically}
+                title="Split the text into blocks at paragraph breaks"
+              >
+                <Scissors size={13} aria-hidden /> Split automatically
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                disabled={loading}
+                onClick={() => fileInput.current?.click()}
+              >
+                <FileUp size={13} aria-hidden /> Upload file
+              </button>
+              <input
+                ref={fileInput}
+                type="file"
+                accept={ACCEPTED_FILES}
+                hidden
+                data-testid="context-file"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void loadFile(file);
+                  event.target.value = "";
+                }}
+              />
+            </span>
+          </div>
+          <span className={`field-hint${tooMuch ? " error-text" : ""}`}>
+            Paste a document and click <b>Split automatically</b>, or separate
+            blocks yourself with a line containing only <code>---</code>.{" "}
+            {contextBlocks.length} block(s), {formatNumber(totalChars)} /{" "}
+            {formatNumber(MAX_TOTAL_CHARS)} characters
+            {contextBlocks.length > MAX_BLOCKS && ` (max ${MAX_BLOCKS} blocks)`}
+            .
           </span>
           <textarea
+            id="context-blocks"
             rows={10}
             value={contextInput}
             disabled={loading}
             spellCheck={false}
-            onChange={(e) => {
-              setContextInput(e.target.value);
-              setMandatoryIndices([]);
-              invalidate();
-            }}
+            onChange={(e) => replaceContexts(e.target.value)}
           />
-        </label>
+        </div>
 
         <fieldset className="inset-card">
           <legend className="field-label">Mandatory context protection</legend>
@@ -195,7 +303,7 @@ export function ContextWorkspace() {
                 invalidate();
               }}
             >
-              <ModelOptions models={capabilities.models} />
+              <ModelOptions models={capabilities.models} signedIn={signedIn} />
             </select>
             <RemoteCountingNote model={findModel(capabilities, model)} />
           </label>
@@ -240,7 +348,15 @@ export function ContextWorkspace() {
 
         {error && (
           <p role="alert" className="error-banner">
-            {error}
+            {error.message}{" "}
+            {error.login && (
+              <Link href="/signin?callbackUrl=/context">Sign in</Link>
+            )}
+          </p>
+        )}
+        {notice && !error && (
+          <p role="status" className="notice-banner">
+            {notice}
           </p>
         )}
       </section>

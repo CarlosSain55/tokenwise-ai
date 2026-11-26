@@ -7,12 +7,14 @@
 - **Next.js 16 + TypeScript + Tailwind CSS** website with dark cinematic landing, responsive white dashboard, original SVG logo, subtle motion, and a functional prompt optimizer.
 - **FastAPI** prompt compression (safe / balanced / aggressive, code always protected), exact token counts for OpenAI/Copilot GPT models (tiktoken) and Claude (Anthropic API, optional), and context selection with word- or meaning-based ranking and mandatory blocks.
 - **SQLAlchemy** (SQLite default, MySQL optional) storing anonymous token-count metrics for the dashboard — never prompt text.
-- Modular monorepo, unit tests, typed API contracts, and project documentation.
+- **Optional sign-in** with Google/GitHub (Auth.js): history on every device, higher limits, Claude models. Guests can use everything else.
+- Interactive diff with per-edit undo, cost per 1,000 requests, document auto-split and file upload.
+- 142 API tests, 22 web unit tests, 9 end-to-end browser tests, and GitHub Actions CI.
 
 ## Requirements
 
 - Node.js 20.9+ (an active LTS release recommended), npm, Python 3.11+.
-- No API keys, cloud deployment, or paid services required.
+- No API keys, cloud deployment, or paid services required. Sign-in and Claude counting are optional (see `docs/DOCUMENTATION.md` sections 16 and 1).
 
 ## 1. Start frontend (PowerShell, repository root)
 

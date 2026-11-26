@@ -16,6 +16,9 @@ export interface ModelInfo {
   provider: "openai" | "anthropic";
   available: boolean;
   counting: "local" | "remote";
+  requires_login: boolean;
+  /** USD per 1M input tokens (list price), null if unknown. */
+  input_price_per_million: number | null;
   note: string;
 }
 
@@ -24,6 +27,8 @@ export interface Capabilities {
   models: ModelInfo[];
   compression_levels: CompressionLevel[];
   semantic_ranking: boolean;
+  auth_enabled: boolean;
+  prices_as_of: string;
 }
 
 /** Used only until the API answers (or if it is offline). */
@@ -38,11 +43,15 @@ const FALLBACK: Capabilities = {
       provider: "openai",
       available: true,
       counting: "local",
+      requires_login: false,
+      input_price_per_million: 0.15,
       note: "",
     },
   ],
   compression_levels: ["safe", "balanced", "aggressive"],
   semantic_ranking: false,
+  auth_enabled: false,
+  prices_as_of: "",
 };
 
 let cache: Promise<Capabilities> | null = null;

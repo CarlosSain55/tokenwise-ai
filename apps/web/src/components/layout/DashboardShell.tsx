@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { ApiStatus } from "./ApiStatus";
 import { ThemeToggle } from "./ThemeToggle";
+import { UserMenu } from "./UserMenu";
 import {
   ArrowUpRight,
   ChartNoAxesCombined,
@@ -58,10 +60,11 @@ export function DashboardShell({
       </aside>
       <div className="workspace-main">
         <header className="workspace-topbar">
-          <div>
-            <span className="online-dot" /> TokenWise / Workspace
+          <ApiStatus />
+          <div className="topbar-actions">
+            <ThemeToggle />
+            <UserMenu />
           </div>
-          <ThemeToggle />
         </header>
         <main className="workspace-content">{children}</main>
       </div>

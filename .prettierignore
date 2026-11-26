@@ -6,3 +6,6 @@ next-env.d.ts
 *.tsbuildinfo
 *.bak
 package-lock.json
+.next-e2e
+playwright-report
+test-results

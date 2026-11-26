@@ -4,7 +4,6 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { formatNumber, formatPercent } from "@/lib/format";
-import { MAX_RECORDS } from "../storage";
 import type { HistoryRecord } from "../types";
 import { useHistory } from "../useHistory";
 import { ServerStats } from "./ServerStats";
@@ -33,9 +32,9 @@ function summarize(runs: HistoryRecord[]) {
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString();
 
 export function ActivityOverview() {
-  const history = useHistory();
-  const loading = history === null;
-  const runs = history ?? [];
+  const { records, source } = useHistory();
+  const loading = records === null;
+  const runs = records ?? [];
   const maxSaved = Math.max(1, ...runs.map((run) => run.saved_tokens));
 
   return (
@@ -43,7 +42,11 @@ export function ActivityOverview() {
       <PageHeader
         kicker="WORKSPACE OVERVIEW"
         title="Optimization overview"
-        description={`Your latest ${MAX_RECORDS} analyses (saved in this browser) and anonymous totals from the server.`}
+        description={
+          source === "account"
+            ? "Your account history and anonymous totals from the server."
+            : "Your recent analyses (saved in this browser) and anonymous totals from the server."
+        }
         actions={
           <Link className="dark-cta" href="/optimizer">
             Optimize a prompt <ArrowUpRight size={16} />

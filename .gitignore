@@ -1,6 +1,7 @@
 # JavaScript
 node_modules/
 .next/
+.next-e2e/
 out/
 *.tsbuildinfo
 # Python
