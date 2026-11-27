@@ -105,7 +105,44 @@ export function diffWords(before: string, after: string): DiffPart[] | null {
     }
   }
   flush();
-  return parts;
+  return mergeAcrossWhitespace(parts);
+}
+
+/**
+ * Join change hunks separated only by whitespace into one hunk.
+ *
+ * Spaces always "match", so an inserted or deleted phrase would otherwise be split
+ * into one hunk per word, and undoing it would take a click per word. The joined
+ * hunk keeps the whitespace on both sides, so the rebuilt texts are unchanged.
+ */
+function mergeAcrossWhitespace(parts: DiffPart[]): DiffPart[] {
+  const merged: DiffPart[] = [];
+  for (let k = 0; k < parts.length; k++) {
+    const part = parts[k];
+    const previous = merged[merged.length - 1];
+    const next = parts[k + 1];
+    if (
+      part.type === "equal" &&
+      !part.text.trim() &&
+      previous?.type === "change" &&
+      next?.type === "change"
+    ) {
+      merged[merged.length - 1] = {
+        type: "change",
+        removed: previous.removed + part.text + next.removed,
+        added: previous.added + part.text + next.added,
+      };
+      k++; // `next` is consumed
+      continue;
+    }
+    if (part.type === "change" && previous?.type === "change") {
+      previous.removed += part.removed;
+      previous.added += part.added;
+      continue;
+    }
+    merged.push({ ...part });
+  }
+  return merged;
 }
 
 /** Rebuild text, using the original wording for hunks whose index is in `reverted`. */

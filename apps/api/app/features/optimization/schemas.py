@@ -28,6 +28,11 @@ class OptimizationRequest(BaseModel):
         description="safe: whitespace + adjacent duplicates. balanced: + repeats and "
         "filler/wordy phrases. aggressive: + near-duplicate lines and markdown emphasis.",
     )
+    concise_answer: bool = Field(
+        default=False,
+        description="Append a short instruction asking for a concise answer. Answers usually "
+        "cost far more tokens than prompts. Skipped if the prompt already sets a length/format.",
+    )
 
     @field_validator("prompt")
     @classmethod
@@ -79,5 +84,8 @@ class OptimizationResponse(BaseModel):
     level: Level
     strategy: str
     changes: list[AppliedChange]
+    # Concise-answer instruction (opt-in): whether it was added and what it cost.
+    concise_instruction_added: bool = False
+    concise_instruction_tokens: int = 0
     warnings: list[str]
     similarity_matches: list[SimilarityFinding]

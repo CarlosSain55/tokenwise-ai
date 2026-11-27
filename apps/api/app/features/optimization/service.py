@@ -1,6 +1,7 @@
 """Prompt optimization use case, kept independent of HTTP and persistence."""
 
 from app.engine import semantic
+from app.engine.brevity import add_concise_instruction
 from app.engine.compression import RULE_DESCRIPTIONS, compress
 from app.engine.jaccard import detect_similar_lines
 from app.engine.text import negation_mismatch, tokenize
@@ -97,6 +98,31 @@ def analyze_prompt(request: OptimizationRequest) -> OptimizationResponse:
             "similar-line hints below."
         )
 
+    # Opt-in: ask for a concise answer. Added after the compression guard on purpose:
+    # it spends a few input tokens to save many (pricier) output tokens.
+    instruction_added, instruction_tokens = False, 0
+    if request.concise_answer:
+        with_instruction, instruction_added = add_concise_instruction(candidate)
+        if instruction_added:
+            new_tokens = count_tokens(with_instruction, request.model)
+            instruction_tokens = new_tokens - candidate_tokens
+            candidate, candidate_tokens = with_instruction, new_tokens
+            changes.append(
+                AppliedChange(
+                    rule="concise_instruction",
+                    description=(
+                        "Asked for a concise answer "
+                        f"(+{instruction_tokens} prompt tokens, usually a much shorter answer)"
+                    ),
+                    count=1,
+                )
+            )
+        else:
+            warnings.append(
+                "Your prompt already sets a length or format, so no concise-answer "
+                "instruction was added."
+            )
+
     saved = original_tokens - candidate_tokens
     return OptimizationResponse(
         original_text=request.prompt,
@@ -108,8 +134,10 @@ def analyze_prompt(request: OptimizationRequest) -> OptimizationResponse:
         removed_lines=removed_lines,
         model=request.model,
         level=request.level,
-        strategy=f"haco_compression_{request.level}",
+        strategy=f"haco_compression_{request.level}" + ("_concise" if instruction_added else ""),
         changes=changes,
+        concise_instruction_added=instruction_added,
+        concise_instruction_tokens=instruction_tokens,
         warnings=warnings,
         # Line numbers refer to the returned optimized text.
         similarity_matches=_similar_lines(candidate),

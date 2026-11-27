@@ -31,6 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.engine.brevity import CONCISE_INSTRUCTION, add_concise_instruction
 from app.engine.compression import LEVELS, compress
 from app.engine.tokenizer import count_tokens
 
@@ -53,14 +54,14 @@ JUDGE_SCHEMA = {
 }
 
 JUDGE_INSTRUCTIONS = """You check whether an ANSWER fulfils a REQUEST.
-List the request's explicit requirements to yourself: the task, and constraints such
-as number of items, length limits, format (table, bullets, yes/no), language, tone,
-words or topics to avoid, and anything that must be included. Then decide whether the
-ANSWER meets ALL of them and is broadly correct.
-Judge the answer's content only. Do not require the answer to repeat the request, do
-not penalize style, and do not compare against any other answer you may imagine.
-Reply only with JSON: {"satisfied": true|false, "unmet_requirement": "<empty, or the
-first requirement that is not met>"}."""
+Only requirements that are actually written in the REQUEST count. Check that the
+answer does the requested task, follows each stated constraint, and is broadly correct.
+A short answer is fine if it covers what was asked. Do not invent extra requirements,
+do not penalize style or length unless the REQUEST sets one, and do not expect the
+answer to repeat the request.
+Set "satisfied" to true if every written requirement is met. Otherwise set it to false
+and quote the unmet requirement from the REQUEST in "unmet_requirement".
+Reply only with JSON."""
 
 
 class ProviderError(RuntimeError):
@@ -177,12 +178,14 @@ def check_answer(provider, request: str, answer: str) -> dict:
     return parse_verdict(text)
 
 
-def build_cases(level: str, limit: int | None) -> list[dict]:
+def build_cases(level: str, limit: int | None, instruction: str | None = None) -> list[dict]:
     prompts = json.loads((HERE / "eval_prompts.json").read_text(encoding="utf-8"))
     prompts = prompts[:limit] if limit else prompts
     cases = []
     for prompt in prompts:
         compressed = compress(prompt, level).text
+        if instruction:
+            compressed, _ = add_concise_instruction(compressed, instruction)
         cases.append(
             {
                 "prompt": prompt,
@@ -194,7 +197,16 @@ def build_cases(level: str, limit: int | None) -> list[dict]:
     return cases
 
 
-def run(provider, cases: list[dict], level: str, model: str, provider_name: str) -> dict:
+def run(
+    provider,
+    cases: list[dict],
+    level: str,
+    model: str,
+    provider_name: str,
+    judge_provider=None,
+) -> dict:
+    """Answer with `provider`; judge with `judge_provider` (defaults to the same)."""
+    judge_provider = judge_provider or provider
     changed = [case for case in cases if case["compressed"] != case["prompt"]]
     results = []
     for number, case in enumerate(changed, start=1):
@@ -202,8 +214,8 @@ def run(provider, cases: list[dict], level: str, model: str, provider_name: str)
         answer_original = provider.chat(case["prompt"])
         answer_compressed = provider.chat(case["compressed"])
         # Both answers are judged against the ORIGINAL request.
-        original = check_answer(provider, case["prompt"], answer_original)
-        compressed = check_answer(provider, case["prompt"], answer_compressed)
+        original = check_answer(judge_provider, case["prompt"], answer_original)
+        compressed = check_answer(judge_provider, case["prompt"], answer_compressed)
         results.append(
             {
                 **case,
@@ -228,13 +240,25 @@ def run(provider, cases: list[dict], level: str, model: str, provider_name: str)
     compressed_passed = sum(r["compressed_passed"] for r in results)
     regressions = sum(r["regression"] for r in results)
     improvements = sum(r["compressed_passed"] and not r["original_passed"] for r in results)
+    answers_before = sum(count_tokens(r["answer_original"], "gpt-4o") for r in results)
+    answers_after = sum(count_tokens(r["answer_compressed"], "gpt-4o") for r in results)
+
+    def pct(old: int, new: int) -> float:
+        return round((old - new) / old * 100, 2) if old else 0.0
+
     summary = {
         "provider": provider_name,
         "model": model,
+        "judge_model": getattr(judge_provider, "model", model),
         "level": level,
         "prompts": len(cases),
         "changed": len(changed),
-        "token_reduction_percentage": round((before - after) / before * 100, 2) if before else 0,
+        "token_reduction_percentage": pct(before, after),
+        "answer_tokens_original": answers_before,
+        "answer_tokens_compressed": answers_after,
+        "answer_token_reduction_percentage": pct(answers_before, answers_after),
+        # Prompt + answer, i.e. everything a request is billed for.
+        "total_token_reduction_percentage": pct(before + answers_before, after + answers_after),
         "original_pass_rate": rate(original_passed),
         "compressed_pass_rate": rate(compressed_passed),
         "regressions": regressions,
@@ -248,12 +272,22 @@ def main() -> None:
     parser.add_argument("--yes", action="store_true", help="Actually call the model.")
     parser.add_argument("--provider", choices=["ollama", "claude"], default="ollama")
     parser.add_argument("--model", default=None, help="Model name (default per provider).")
+    parser.add_argument(
+        "--judge-model",
+        default=None,
+        help="Separate (usually larger) model for checking answers, e.g. qwen2.5:7b.",
+    )
     parser.add_argument("--level", choices=LEVELS, default="balanced")
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument(
+        "--concise", action="store_true", help="Also add the concise-answer instruction."
+    )
+    parser.add_argument("--instruction", default=CONCISE_INSTRUCTION, help=argparse.SUPPRESS)
+    parser.add_argument("--report", default=str(REPORT), help="Where to write the JSON report.")
     args = parser.parse_args()
     model = args.model or DEFAULT_MODELS[args.provider]
 
-    cases = build_cases(args.level, args.limit)
+    cases = build_cases(args.level, args.limit, args.instruction if args.concise else None)
     changed = sum(1 for c in cases if c["compressed"] != c["prompt"])
     before = sum(c["before"] for c in cases)
     after = sum(c["after"] for c in cases)
@@ -269,23 +303,34 @@ def main() -> None:
     try:
         provider = OllamaProvider(model) if args.provider == "ollama" else ClaudeProvider(model)
         provider.check()
-        report = run(provider, cases, args.level, model, args.provider)
+        judge_provider = None
+        if args.judge_model and args.judge_model != model:
+            judge_provider = (
+                OllamaProvider(args.judge_model)
+                if args.provider == "ollama"
+                else ClaudeProvider(args.judge_model)
+            )
+            judge_provider.check()
+        report = run(provider, cases, args.level, model, args.provider, judge_provider)
     except ProviderError as error:
         sys.exit(f"Error: {error}")
 
-    REPORT.parent.mkdir(exist_ok=True)
-    REPORT.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    report_path = Path(args.report)
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     summary = report["summary"]
     print(json.dumps(summary, indent=2))
     print(
         f"\nOriginal prompts passed {summary['original_pass_rate']}%, compressed "
         f"{summary['compressed_pass_rate']}%. Regressions caused by compression: "
-        f"{summary['regressions']}."
+        f"{summary['regressions']}. Answer tokens: {summary['answer_tokens_original']} -> "
+        f"{summary['answer_tokens_compressed']} ({summary['answer_token_reduction_percentage']}%"
+        " fewer)."
     )
     for r in report["results"]:
         if r["regression"]:
             print(f"- REGRESSION: {r['prompt'][:70]!r}: {r['compressed_unmet']}")
-    print(f"Full report: {REPORT}")
+    print(f"Full report: {report_path}")
 
 
 if __name__ == "__main__":

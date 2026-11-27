@@ -55,9 +55,36 @@ test("free setup: no paid models are offered without an API key", async ({
 }) => {
   await page.goto("/optimizer");
   const options = page.locator("#model option");
-  await expect(options.first()).toBeAttached();
+  // The menu starts with one fallback model and fills in from GET /models.
+  await expect.poll(() => options.count()).toBeGreaterThan(5);
   await expect(page.locator("#model")).not.toContainText("Claude");
-  expect(await options.count()).toBeGreaterThan(5);
+});
+
+test("concise-answer line is added, visible, optional and remembered", async ({
+  page,
+}) => {
+  await page.goto("/optimizer");
+  const toggle = page.getByRole("checkbox", {
+    name: /Ask for a concise answer/,
+  });
+  await expect(toggle).toBeChecked(); // on by default
+
+  await page.getByRole("button", { name: analyze }).click();
+  await expect(page.getByTestId("concise-note")).toBeVisible();
+  await expect(
+    page.getByTestId("diff-view").locator("ins").last(),
+  ).toContainText("Answer concisely");
+
+  // Turning it off removes the line and is remembered after a reload.
+  await toggle.uncheck();
+  await page.getByRole("button", { name: analyze }).click();
+  await expect(
+    page.getByRole("region", { name: "Optimization results" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("concise-note")).toHaveCount(0);
+  await page.reload();
+  await expect(toggle).not.toBeChecked();
+  await toggle.check(); // restore the default for later tests
 });
 
 test("optimizer validates empty and too-long input", async ({ page }) => {

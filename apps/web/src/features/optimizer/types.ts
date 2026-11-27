@@ -5,6 +5,8 @@ export interface OptimizationRequest {
   prompt: string;
   model: ModelChoice;
   level: CompressionLevel;
+  /** Append a short "answer concisely" instruction (skipped if a length is already set). */
+  concise_answer?: boolean;
 }
 
 export interface AppliedChange {
@@ -25,6 +27,8 @@ export interface OptimizationResult {
   level: CompressionLevel;
   strategy: string;
   changes: AppliedChange[];
+  concise_instruction_added: boolean;
+  concise_instruction_tokens: number;
   warnings: string[];
   similarity_matches: SimilarityFinding[];
 }

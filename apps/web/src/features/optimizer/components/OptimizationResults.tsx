@@ -8,6 +8,9 @@ import { costPerThousandRequests, formatUsd, REQUESTS_BASIS } from "@/lib/cost";
 import { formatNumber, formatPercent } from "@/lib/format";
 import type { OptimizationResult } from "../types";
 
+/** Measured answer-token reduction (scripts/evaluate_quality.py, docs section 17). */
+const CONCISE_ANSWER_SAVINGS = 50;
+
 interface Props {
   result: OptimizationResult;
   /** USD per 1M input tokens for the model, if known. */
@@ -73,6 +76,14 @@ export function OptimizationResults({
         ]}
       />
       <ProgressBar size="sm" value={result.reduction_percentage} />
+      {result.concise_instruction_added && (
+        <p className="edited-count" data-testid="concise-note">
+          Includes +{formatNumber(result.concise_instruction_tokens)} prompt
+          tokens for the concise-answer line. In our tests it made answers
+          about {CONCISE_ANSWER_SAVINGS}% shorter, and answers usually cost far
+          more than prompts.
+        </p>
+      )}
       {editedTokens !== null && (
         <p className="edited-count" role="status" data-testid="edited-count">
           Your edited version: <strong>{formatNumber(editedTokens)}</strong>{" "}

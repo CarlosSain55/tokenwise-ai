@@ -36,6 +36,10 @@ import { OptimizationResults } from "./OptimizationResults";
 import { SimilarityPanel } from "./SimilarityPanel";
 
 const MAX_PROMPT_CHARS = 100_000;
+const CONCISE_KEY = "tokenwise:concise-answer";
+/** Measured with scripts/evaluate_quality.py (docs, section 17). */
+const CONCISE_HINT =
+  "Adds one short line (shown in green, undo it anytime); skipped if your prompt already sets a length.";
 const RECOUNT_DELAY_MS = 400;
 
 const DEMO_PROMPT = `Hello! Could you please help me write a Python function that sorts a list?
@@ -57,6 +61,28 @@ export function OptimizerWorkspace() {
   const [prompt, setPrompt] = useState(DEMO_PROMPT);
   const [model, setModel] = useState<ModelChoice>(DEFAULT_MODEL);
   const [level, setLevel] = useState<CompressionLevel>("balanced");
+  const [concise, setConcise] = useState(true);
+
+  // Remember the concise-answer choice in this browser.
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(CONCISE_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restore saved preference
+      if (saved === "false") setConcise(false);
+    } catch {
+      /* storage unavailable: keep the default */
+    }
+  }, []);
+
+  function updateConcise(next: boolean) {
+    setConcise(next);
+    setResult(null);
+    try {
+      window.localStorage.setItem(CONCISE_KEY, String(next));
+    } catch {
+      /* ignore */
+    }
+  }
   const [result, setResult] = useState<OptimizationResult | null>(null);
   const [error, setError] = useState<{
     message: string;
@@ -155,7 +181,12 @@ export function OptimizerWorkspace() {
     setNotice(null);
 
     try {
-      const analysis = await optimizePrompt({ prompt, model, level });
+      const analysis = await optimizePrompt({
+        prompt,
+        model,
+        level,
+        concise_answer: concise,
+      });
       setResult(analysis);
       setView("changes");
       const { saved, where } = await recordRun(
@@ -245,6 +276,18 @@ export function OptimizerWorkspace() {
       </div>
       <div className="toolbar-hint">
         {LEVEL_DESCRIPTIONS[level]}.
+        <label className="checkbox-row concise-toggle">
+          <input
+            type="checkbox"
+            checked={concise}
+            disabled={loading}
+            onChange={(event) => updateConcise(event.target.checked)}
+          />
+          <span>
+            <strong>Ask for a concise answer</strong> — answers usually cost
+            far more tokens than prompts. {CONCISE_HINT}
+          </span>
+        </label>
         <RemoteCountingNote model={selectedModel} />
       </div>
 
@@ -420,7 +463,8 @@ export function OptimizerWorkspace() {
           </span>
         </label>
         <span>
-          <ShieldCheck size={16} /> Never returns more tokens than you sent
+          <ShieldCheck size={16} /> Compression never adds tokens; every edit
+          is shown
         </span>
       </div>
 

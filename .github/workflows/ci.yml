@@ -48,9 +48,10 @@ jobs:
       - run: npm install -g npm@11.6.2
       - run: npm ci
       - run: npm run lint
+      # build generates next-env.d.ts, which typecheck needs
+      - run: npm run build
       - run: npm run typecheck
       - run: npm run test --workspace @tokenwise/web
-      - run: npm run build
 
   e2e:
     name: End-to-end (Playwright)

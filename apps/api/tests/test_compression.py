@@ -109,3 +109,46 @@ def test_nothing_to_do_explains_why():
     assert result.optimized_text == "Summarize the attached report."
     assert result.changes == []
     assert any("aggressive" in warning for warning in result.warnings)
+
+
+# ---------------------------------------------------------------- concise answers
+
+
+def test_concise_instruction_is_opt_in():
+    result = analyze_prompt(OptimizationRequest(prompt=CHATTY))
+    assert result.concise_instruction_added is False
+
+
+def test_concise_instruction_added_and_reported():
+    from app.engine.brevity import CONCISE_INSTRUCTION
+
+    result = analyze_prompt(OptimizationRequest(prompt=CHATTY, concise_answer=True))
+    assert result.concise_instruction_added is True
+    assert result.optimized_text.endswith(CONCISE_INSTRUCTION)
+    assert result.concise_instruction_tokens > 0
+    assert any(change.rule == "concise_instruction" for change in result.changes)
+    assert result.optimized_tokens == count_tokens(result.optimized_text, "gpt-4o-mini")
+    assert result.strategy.endswith("_concise")
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Answer with only 'yes' or 'no': Is 97 prime?",
+        "Summarize this in three bullet points: ...",
+        "Write a story in under 200 words.",
+        "Explain TCP in detail.",
+        "Be brief: what is DNS?",
+    ],
+)
+def test_concise_instruction_respects_existing_length_rules(prompt):
+    result = analyze_prompt(OptimizationRequest(prompt=prompt, concise_answer=True))
+    assert result.concise_instruction_added is False
+    assert any("already sets a length" in warning for warning in result.warnings)
+
+
+def test_concise_instruction_never_lands_inside_code():
+    prompt = "Explain this:\n```python\nprint(1)\n```"
+    result = analyze_prompt(OptimizationRequest(prompt=prompt, concise_answer=True))
+    assert result.optimized_text.startswith(prompt.rstrip())
+    assert "```\n\n" in result.optimized_text

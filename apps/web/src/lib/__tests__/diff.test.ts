@@ -57,6 +57,23 @@ describe("diffWords", () => {
     expect(text.length).toBeGreaterThan("Write tests.".length);
   });
 
+  it("an added sentence is one undoable hunk, not one per word", () => {
+    const before = "Write tests.";
+    const after = "Write tests.\n\nAnswer concisely: only what was asked.";
+    const parts = diffWords(before, after)!;
+    const changes = parts.filter((p) => p.type === "change");
+    expect(changes).toHaveLength(1);
+    expect(applyDiff(parts, allChanges(parts))).toBe(before);
+  });
+
+  it("a deleted phrase is one hunk", () => {
+    const parts = diffWords(
+      "Could you please help me write code?",
+      "Help me write code?",
+    )!;
+    expect(parts.filter((p) => p.type === "change")).toHaveLength(1);
+  });
+
   it("returns null for huge inputs", () => {
     const big = "word ".repeat(15_000);
     expect(diffWords(big, big + "x")).toBeNull();

@@ -614,3 +614,13 @@ html[data-theme="dark"] .import-banner {
 .history-controls input[type="search"] {
   min-width: min(100%, 17rem);
 }
+
+/* ---------- Concise-answer toggle ---------- */
+.concise-toggle {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--workspace-text, #19232e);
+}
+.concise-toggle input {
+  margin-top: 2px;
+}
