@@ -827,6 +827,7 @@ are set; otherwise the app runs in guest-only mode and the Sign in button is hid
 | Paid quota | Claude counting is limited to signed-in users |
 | Admin-only data | Overview, History and `/stats` require an email in `ADMIN_EMAILS`; others get 404 (pages) or 403 (API) |
 | Security headers | API: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS in production, `no-store` on `/me`. Website (production): CSP, the same headers, no `X-Powered-By` |
+| Nothing extra exposed | In production the API docs (`/docs`, `/redoc`, `/openapi.json`) are off and the `Server` header is removed; secrets live only in `.env` / host settings and never reach the browser bundle |
 | Error shield | Unexpected errors return a generic 500 with a reference id; details stay in the server log |
 | Production checks | With `ENVIRONMENT=production` the API refuses to start with an empty or non-https `CORS_ORIGINS`, a short `API_TOKEN_SECRET`, or Redis without `REDIS_URL` |
 
@@ -907,7 +908,7 @@ The website and the API deploy separately.
   instance has memory for it.
 - **Start command:**
   ```
-  uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
+  uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*" --no-server-header
   ```
   (All of this is already in `render.yaml`.)
 - **Environment:**

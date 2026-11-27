@@ -133,3 +133,11 @@ def test_readiness_checks_the_database():
         response = client.get("/api/v1/health/ready")
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "database": "ok"}
+
+
+def test_api_docs_are_hidden_in_production():
+    with TestClient(create_app(prod())) as client:
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            assert client.get(path).status_code == 404, path
+    with TestClient(app) as client:  # development keeps them
+        assert client.get("/openapi.json").status_code == 200

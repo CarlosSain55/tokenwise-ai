@@ -102,7 +102,17 @@ Put the IDs and secrets into Vercel and redeploy.
 
 Set the **same** `ADMIN_EMAILS` on Vercel and Render. Letter case does not matter.
 
-## 7. Check that it works
+## 7. Keep secrets secret
+
+- Secrets go **only** into the Render and Vercel dashboards, never into a file you commit.
+  Only `.env.example` files (no values) are in git.
+- Only `NEXT_PUBLIC_API_URL` reaches visitors' browsers. Everything else (`AUTH_SECRET`,
+  `API_TOKEN_SECRET`, `ADMIN_EMAILS`, OAuth secrets) stays on the server.
+- In production the API hides its interactive docs (`/docs`, `/openapi.json`) and its
+  server name, and errors show only a reference id. The details go to the Render log.
+- If a secret ever leaks, make a new one and replace it on both services.
+
+## 8. Check that it works
 
 1. `https://<your-api>/api/v1/health/ready` shows `ok`.
 2. Open the site: the top bar shows **API online**. If the API was asleep, wait up to a

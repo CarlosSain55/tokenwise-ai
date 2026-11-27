@@ -58,7 +58,16 @@ def create_app(config: Settings = settings) -> FastAPI:
     claude_tokens.configure(config.anthropic_api_key)
     semantic.configure(config.semantic_ranking, config.semantic_model)
 
-    app = FastAPI(title=config.app_name, version=config.version, lifespan=lifespan)
+    # The interactive API docs describe every endpoint: local development only.
+    docs = not config.is_production
+    app = FastAPI(
+        title=config.app_name,
+        version=config.version,
+        lifespan=lifespan,
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
+    )
 
     # Starlette runs the last-added middleware first, so the request passes:
     # CORS -> security headers -> error shield -> rate limit -> size limit -> routes.
