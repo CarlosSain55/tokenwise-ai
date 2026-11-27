@@ -73,7 +73,7 @@ test("concise-answer line is added, visible, optional and remembered", async ({
   await expect(page.getByTestId("concise-note")).toBeVisible();
   await expect(
     page.getByTestId("diff-view").locator("ins").last(),
-  ).toContainText("Answer concisely");
+  ).toContainText("Be concise.");
 
   // Turning it off removes the line and is remembered after a reload.
   await toggle.uncheck();

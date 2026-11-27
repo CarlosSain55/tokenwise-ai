@@ -9,7 +9,7 @@ import { formatNumber, formatPercent } from "@/lib/format";
 import type { OptimizationResult } from "../types";
 
 /** Measured answer-token reduction (scripts/evaluate_quality.py, docs section 17). */
-const CONCISE_ANSWER_SAVINGS = 50;
+const CONCISE_ANSWER_SAVINGS = 60;
 
 interface Props {
   result: OptimizationResult;
@@ -79,9 +79,9 @@ export function OptimizationResults({
       {result.concise_instruction_added && (
         <p className="edited-count" data-testid="concise-note">
           Includes +{formatNumber(result.concise_instruction_tokens)} prompt
-          tokens for the concise-answer line. In our tests it made answers
-          about {CONCISE_ANSWER_SAVINGS}% shorter, and answers usually cost far
-          more than prompts.
+          tokens for the concise-answer line. In our tests it made answers about{" "}
+          {CONCISE_ANSWER_SAVINGS}% shorter, and answers usually cost far more
+          than prompts.
         </p>
       )}
       {editedTokens !== null && (

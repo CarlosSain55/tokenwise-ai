@@ -8,8 +8,11 @@ never overrides what the user asked for.
 
 import re
 
-# Chosen by measurement with scripts/evaluate_quality.py (see docs, section 17).
-CONCISE_INSTRUCTION = "Answer concisely: no preamble, no repetition, only what was asked."
+# Chosen by measurement (scripts/run_concise_experiment.ps1, docs section 17): on 20
+# prompts, answers were 60% shorter with 0 regressions. A longer wording ("Answer
+# concisely: no preamble, no repetition, only what was asked.") saved slightly more
+# but caused a regression and costs ~4x the prompt tokens.
+CONCISE_INSTRUCTION = "Be concise."
 
 # The prompt already controls length/format: don't add a competing instruction.
 _EXISTING_LENGTH_RULE = re.compile(

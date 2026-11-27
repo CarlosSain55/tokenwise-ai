@@ -106,7 +106,13 @@ Installed with `pip install -e ".[extra]"`:
    - **Safe**: whitespace and immediately repeated lines only.
    - **Balanced** (default): also repeated lines/sentences anywhere, filler and wordy phrases.
    - **Aggressive**: also near-duplicate lines and `**bold**` markers.
-4. Click **Analyze & optimize** (or press **Ctrl + Enter**).
+4. Keep **Ask for a concise answer** ticked (default) to add the line "Be concise." to
+   the prompt. Answers usually cost far more than prompts: in our tests this made answers
+   **60% shorter** with no loss of quality. It is skipped when your prompt already sets a
+   length or format (for example "under 80 words" or "answer with only yes or no"), it is
+   shown in green in the result, and you can undo it like any other edit. Your choice
+   is remembered in this browser.
+5. Click **Analyze & optimize** (or press **Ctrl + Enter**).
 
 The results show:
 
@@ -547,6 +553,7 @@ The server's capabilities. The web app builds its model menu from this.
 | `prompt` | string | required | 1–100,000 characters, ≤ 256,000 UTF-8 bytes, not whitespace-only, no NUL character |
 | `model` | string | `gpt-4o-mini` | An `id` from `/models` that is `available` |
 | `level` | `safe` \| `balanced` \| `aggressive` | `balanced` | |
+| `concise_answer` | bool | `false` | Append "Be concise." unless the prompt already sets a length/format |
 
 ```json
 { "prompt": "Please explain Python.\nPlease explain Python.", "model": "gpt-4o", "level": "balanced" }
@@ -561,7 +568,8 @@ The server's capabilities. The web app builds its model menu from this.
 | `reduction_percentage` | float | `saved / original × 100`, 2 decimals |
 | `removed_lines` | int | Lines removed entirely |
 | `model`, `level`, `strategy` | string | e.g. `haco_compression_balanced` |
-| `changes` | `{rule, description, count}[]` | Rules that fired (see 5.2) |
+| `changes` | `{rule, description, count}[]` | Rules that fired (see 5.2), plus `concise_instruction` when added |
+| `concise_instruction_added`, `concise_instruction_tokens` | bool, int | Whether the concise line was added and its prompt-token cost |
 | `warnings` | string[] | Review reminders and explanations |
 | `similarity_matches` | `{first_line, second_line, score, method, opposite_meaning_risk}[]` | Line numbers refer to `optimized_text`; `method` is `lexical` or `semantic` |
 
@@ -1028,9 +1036,27 @@ Compression is safe when compressed prompts pass as often as originals. A
 fails. Answers are never compared with each other, because two answers to the same
 prompt naturally differ.
 
-**Measured result** (free run, `llama3.2`, Balanced): 20.5% fewer tokens; originals
-passed 95%, compressed 95%; **0 regressions**. The one failure failed for both
-versions.
+**Measured results** (20 prompts, answers by `llama3.2`, judged by `qwen2.5:7b`, both free
+and local; reports in `apps/api/reports/eval_A_baseline.json`, `eval_B_long.json` and
+`eval_C_short.json`, reproducible with `scripts/run_concise_experiment.ps1`):
+
+| Variant | Prompt tokens | Answer tokens | Total tokens | Pass rate (orig → new) | Regressions |
+|---|---|---|---|---|---|
+| A: compression only | −20% | −12% | **−12%** | 90% → 95% | 0 |
+| B: + "Answer concisely: no preamble, no repetition, only what was asked." | +31% | −70% | −61% | 90% → 90% | 1 |
+| **C: + "Be concise." (shipped)** | −11% | **−60%** | **−56%** | 90% → **100%** | **0** |
+
+The concise line is the biggest lever: answers were 10× larger than prompts, so
+shortening answers saves far more than compressing prompts. "Be concise." was chosen
+over the longer wording: almost the same savings, a quarter of the prompt tokens, and
+no regressions. (B's regression: a SQL answer stopped explaining why its `ORDER BY` is
+index-friendly.) Answers even met the original instructions more often. This is still a
+small sample written for the test; add your own prompts for a stronger result.
+
+```powershell
+# Include the concise line in an evaluation, and use a stronger free judge:
+.\.venv\Scripts\python.exe scripts\evaluate_quality.py --yes --concise --judge-model qwen2.5:7b
+```
 
 **Free by default:** it uses a local model through [Ollama](https://ollama.com), with no
 API key and no cost.

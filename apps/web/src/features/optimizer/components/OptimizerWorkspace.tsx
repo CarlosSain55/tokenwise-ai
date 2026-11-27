@@ -284,8 +284,8 @@ export function OptimizerWorkspace() {
             onChange={(event) => updateConcise(event.target.checked)}
           />
           <span>
-            <strong>Ask for a concise answer</strong> — answers usually cost
-            far more tokens than prompts. {CONCISE_HINT}
+            <strong>Ask for a concise answer</strong> — answers usually cost far
+            more tokens than prompts. {CONCISE_HINT}
           </span>
         </label>
         <RemoteCountingNote model={selectedModel} />
@@ -463,8 +463,8 @@ export function OptimizerWorkspace() {
           </span>
         </label>
         <span>
-          <ShieldCheck size={16} /> Compression never adds tokens; every edit
-          is shown
+          <ShieldCheck size={16} /> Compression never adds tokens; every edit is
+          shown
         </span>
       </div>
 
