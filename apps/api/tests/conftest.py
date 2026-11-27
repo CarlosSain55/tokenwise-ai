@@ -8,12 +8,16 @@ import tempfile
 from pathlib import Path
 
 _db = Path(tempfile.mkdtemp(prefix="tokenwise-tests-")) / "test.db"
-os.environ["DATABASE_URL"] = f"sqlite:///{_db.as_posix()}"
+# TEST_DATABASE_URL runs the suite against another database, e.g. PostgreSQL
+# (see scripts/test_postgres.py). Default: a throwaway SQLite file.
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_db.as_posix()}"
+os.environ["ENVIRONMENT"] = "development"
 os.environ["SEMANTIC_RANKING"] = "false"
 os.environ["ANTHROPIC_API_KEY"] = ""
 os.environ["RATE_LIMIT_BACKEND"] = "memory"
 os.environ["RATE_LIMIT_REQUESTS"] = "1000"
 os.environ["RATE_LIMIT_USER_REQUESTS"] = "1000"
+os.environ["ADMIN_EMAILS"] = "admin@example.com, Boss@Example.com"
 os.environ["API_TOKEN_SECRET"] = "test-secret-that-is-long-enough-for-hs256-0123456789"
 
 import pytest

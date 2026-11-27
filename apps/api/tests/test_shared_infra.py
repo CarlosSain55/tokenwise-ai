@@ -95,11 +95,14 @@ def test_forwarded_ip_used_only_when_trusted():
 def test_runs_are_recorded_without_text_and_aggregated():
     secret = "TOP SECRET PROMPT please please"
     with TestClient(app) as client:
-        before = client.get("/api/v1/stats").json()
+        from tests.test_auth_and_history import auth, make_token
+
+        admin = auth(make_token(sub="github:admin", email="admin@example.com"))
+        before = client.get("/api/v1/stats", headers=admin).json()
         assert (
             client.post("/api/v1/optimization/analyze", json={"prompt": secret}).status_code == 200
         )
-        after = client.get("/api/v1/stats").json()
+        after = client.get("/api/v1/stats", headers=admin).json()
 
     assert after["total_runs"] == before["total_runs"] + 1
     assert after["recording_enabled"] is True

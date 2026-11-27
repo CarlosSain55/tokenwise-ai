@@ -20,7 +20,7 @@ const ERRORS: Record<string, string> = {
 function safeCallback(value: string | undefined): string {
   return value && value.startsWith("/") && !value.startsWith("//")
     ? value
-    : "/dashboard";
+    : "/optimizer";
 }
 
 export default async function SignInPage({

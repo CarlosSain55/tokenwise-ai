@@ -180,7 +180,14 @@ Results:
 | Selected & Excluded Blocks | Each block with its word score and (hybrid) meaning score |
 | Final Optimized Prompt | `USER QUERY + RELEVANT CONTEXT`, ready to copy, with its token count |
 
-### 2.3 Dashboard (`/dashboard`) and History (`/history`)
+### 2.3 Overview (`/dashboard`) and History (`/history`), admins only
+
+These pages show usage data, so only admins can open them. An admin is a signed-in user
+whose email is listed in `ADMIN_EMAILS`, which is set on both the website and the API.
+Everyone else gets the normal "Page not found" (404), and the menu hides both links.
+The check runs in `apps/web/src/proxy.ts` before the page renders, then again in the page
+(`lib/admin.ts`); the API checks `GET /stats` itself (`require_admin`). Locally, the
+developer login with the name **Admin** signs in as `admin@dev.local`.
 
 - **Dashboard**:
   - Totals and a savings chart for your last 20 runs in this browser.
@@ -642,7 +649,7 @@ Used to re-measure a prompt after the user undoes edits. Same limits as the opti
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/me` | The signed-in user (`id`, `email`, `name`, `created_at`); created on first visit |
+| GET | `/me` | The signed-in user (`id`, `email`, `name`, `created_at`, `is_admin`); created on first visit |
 | GET | `/me/history?limit=100` | Newest runs first (max 500 kept per user) |
 | POST | `/me/history` | `{ "runs": [ {model, level, original_tokens, optimized_tokens, saved_tokens, reduction_percentage, original_text?, optimized_text?, created_at?} ] }`, 1 to 50 runs |
 | DELETE | `/me/history/{id}` | Delete one run (404 if it is not yours) |
@@ -653,9 +660,16 @@ issues an HS256 token valid for 10 minutes. It carries `sub` (`github:123`), `em
 `name`, `iss=tokenwise-web` and `aud=tokenwise-api`, and is signed with `API_TOKEN_SECRET`.
 FastAPI verifies the signature, issuer, audience and expiry.
 
-### 6.7 `GET /stats`
+### 6.7 `GET /stats` (admins only)
 
-Anonymous aggregates only. Individual runs are never returned.
+Anonymous aggregates only. Individual runs are never returned. It needs an admin's token:
+without a token it returns 401 `LOGIN_REQUIRED`; for anyone not in `ADMIN_EMAILS` it
+returns 403 `ADMIN_ONLY`.
+
+### 6.7a `GET /health/ready`
+
+Runs `SELECT 1` against the database. It returns 200 `{"status":"ok"}`, or 503
+`{"status":"unavailable","database":"unreachable"}`. Render uses it as the health check.
 
 ```json
 {
@@ -674,6 +688,8 @@ Anonymous aggregates only. Individual runs are never returned.
 | Status | When | Body |
 |---|---|---|
 | 400 | Invalid `Content-Length` header | `{"detail": "Invalid Content-Length"}` |
+| 403 | Signed in but not an admin (`/stats`) | `{"detail": {"code": "ADMIN_ONLY", "message"}}` |
+| 500 | Unexpected server error (details only in the server log) | `{"detail": {"code": "INTERNAL_ERROR", "message"}}` |
 | 401 | Not signed in for an account feature or a Claude model, or token expired/invalid | `{"detail": {"code": "LOGIN_REQUIRED" or "INVALID_TOKEN", "message"}}` |
 | 409 | Mandatory blocks exceed the budget | `{"detail": {"code": "MANDATORY_BUDGET_INSUFFICIENT", "message", "token_budget", "mandatory_tokens_required", "mandatory_indices"}}` |
 | 413 | Body larger than `MAX_REQUEST_BYTES` | `{"detail": "Request body too large"}` |
@@ -699,7 +715,9 @@ Every setting is an environment variable. Real environment variables override `.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///./tokenwise.db` | SQLAlchemy URL. MySQL: `mysql+pymysql://user:pass@host:3306/tokenwise` |
+| `ENVIRONMENT` | `development` | `production` enables start-up safety checks, HSTS and strict CORS (no local-network origins) |
+| `ADMIN_EMAILS` | *(empty)* | Comma-separated emails allowed to read `/stats` (case-insensitive) |
+| `DATABASE_URL` | `sqlite:///./tokenwise.db` | SQLAlchemy URL. PostgreSQL (`postgres://…` accepted, e.g. Neon) or MySQL: `mysql+pymysql://user:pass@host:3306/tokenwise` |
 | `RUN_MIGRATIONS_ON_STARTUP` | `true` | Apply Alembic migrations when the API starts |
 | `API_TOKEN_SECRET` | *(empty)* | Shared with the website; verifies sign-in tokens. Empty = sign-in off |
 | `CLAUDE_REQUIRES_LOGIN` | `true` | Claude models only for signed-in users (they use your Anthropic quota) |
@@ -727,6 +745,7 @@ Every setting is an environment variable. Real environment variables override `.
 | `API_TOKEN_SECRET` | *(empty)* | Same value as the API's `API_TOKEN_SECRET` |
 | `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` | *(empty)* | GitHub OAuth app; enables "Continue with GitHub" |
 | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | *(empty)* | Google OAuth client; enables "Continue with Google" |
+| `ADMIN_EMAILS` | *(empty)* | Who may open Overview and History; same list as the API |
 | `AUTH_DEV_LOGIN` | `false` | `true` shows a name-only login for local testing. Ignored in production builds. |
 | `NEXT_DIST_DIR` | `.next` | Build folder (end-to-end tests use `.next-e2e`) |
 
@@ -806,6 +825,10 @@ are set; otherwise the app runs in guest-only mode and the Sign in button is hid
 | Sign-in | Google/GitHub via Auth.js; TokenWise stores no passwords. The API accepts only short-lived HS256 tokens with the right issuer/audience. Sign-in redirects only go to paths on this site. |
 | Per-user isolation | Every `/me` query filters by the signed-in user; deleting someone else's run returns 404 |
 | Paid quota | Claude counting is limited to signed-in users |
+| Admin-only data | Overview, History and `/stats` require an email in `ADMIN_EMAILS`; others get 404 (pages) or 403 (API) |
+| Security headers | API: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS in production, `no-store` on `/me`. Website (production): CSP, the same headers, no `X-Powered-By` |
+| Error shield | Unexpected errors return a generic 500 with a reference id; details stay in the server log |
+| Production checks | With `ENVIRONMENT=production` the API refuses to start with an empty or non-https `CORS_ORIGINS`, a short `API_TOKEN_SECRET`, or Redis without `REDIS_URL` |
 
 **Before public hosting:** use real OAuth apps (not the developer login), long random
 secrets, a hosted database (not SQLite on serverless) and a reviewed CORS list.
@@ -816,7 +839,8 @@ secrets, a hosted database (not SQLite on serverless) and a reviewed CORS list.
 
 ```powershell
 # Backend (apps/api)
-.\.venv\Scripts\python.exe -m pytest -q          # 142 tests
+.\.venv\Scripts\python.exe -m pytest -q          # 236 tests (SQLite)
+.\.venv\Scripts\python.exe scripts	est_postgres.py -q   # same tests on a real PostgreSQL (pip install -e ".[postgres-tests]")
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format --check app tests
 .\.venv\Scripts\python.exe scripts\benchmark_haco.py
@@ -826,16 +850,19 @@ npm run typecheck
 npm run lint
 npm run build
 npm run format:check
-npm run test --workspace @tokenwise/web      # 22 unit tests (Vitest)
+npm run test --workspace @tokenwise/web      # 25 unit tests (Vitest)
 
 # End-to-end (apps/web): starts its own API (port 8100) and website (port 3100)
 npx playwright install chromium              # once
-npx playwright test                          # 9 browser tests
+npx playwright test                          # browser tests against the dev server
+npm run test:e2e:prod                        # the same against a production build
 ```
 
 The end-to-end tests run the real API and website in Chromium: optimizer (diff, undo,
-cost), input limits, context auto-split and upload, guest history, sign-in, import, account
-history and reuse, sign-out, dashboard, theme persistence, and phone-width layout. **Any
+cost), Bahasa Melayu, input limits, context auto-split and upload, admin-only pages
+(guests and non-admins get 404; the admin signs in, imports, reuses and deletes history and
+sees the Overview), theme persistence, phone-width layout and, for production builds,
+security headers. **Any
 browser console error fails the test.** They use their own build folder and database,
 so they can run while your normal dev servers are open.
 
@@ -865,6 +892,7 @@ The Claude, embedding and Redis tests use **fakes**, so no network access is nee
 
 ## 11. Deployment
 
+**Step-by-step free setup (Neon + Render + Vercel): see [DEPLOYMENT.md](DEPLOYMENT.md).**
 The website and the API deploy separately.
 
 | Part | Good hosts | Notes |
@@ -875,16 +903,17 @@ The website and the API deploy separately.
 ### 11.1 API on Render (long-running server)
 
 - **Root directory:** `apps/api`
-- **Build command:** `pip install ".[claude,redis]"`. Add `semantic` if the instance has
-  memory for it.
+- **Build command:** `pip install -r requirements.txt`. Add the `semantic` extra if the
+  instance has memory for it.
 - **Start command:**
   ```
-  uvicorn app.main:app --host 0.0.0.0 --port $PORT
+  uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
   ```
+  (All of this is already in `render.yaml`.)
 - **Environment:**
-  - `CORS_ORIGINS=https://your-site.example`
-  - `TRUST_PROXY_HEADERS=true`
-  - optional: `ANTHROPIC_API_KEY`, `DATABASE_URL`
+  - `ENVIRONMENT=production`, `TRUST_PROXY_HEADERS=true`
+  - `CORS_ORIGINS=https://your-site.example`, `DATABASE_URL`, `API_TOKEN_SECRET`, `ADMIN_EMAILS`
+  - optional: `ANTHROPIC_API_KEY`
 
 ### 11.2 API on Vercel (serverless)
 
@@ -905,7 +934,8 @@ The website and the API deploy separately.
 ### 11.3 Website on Vercel or Netlify
 
 - **Root / package directory:** `apps/web` (the npm workspace root is the repository root).
-- **Environment:** `NEXT_PUBLIC_API_URL=https://your-api.example`, no trailing slash.
+- **Environment:** `NEXT_PUBLIC_API_URL=https://your-api.example` (no trailing slash),
+  `AUTH_SECRET`, `API_TOKEN_SECRET`, `ADMIN_EMAILS` and an OAuth provider.
 - **After it is live:** add the site's URL to the API's `CORS_ORIGINS`.
 
 ---
@@ -958,6 +988,7 @@ include the router in `app/api/router.py`. Keep algorithms in `engine/`.
 | First context request is slow | Embedding model loading (~5 s) | Normal, once per server start |
 | 429 Too many requests | Rate limit | Wait for `Retry-After`, or raise `RATE_LIMIT_REQUESTS` |
 | 409 on context selection | Mandatory blocks exceed the budget | Raise the budget or unmark blocks |
+| Signed in but no Overview/History | Email not in `ADMIN_EMAILS` | Add it on the website (pages) and the API (statistics), then restart/redeploy |
 | Port 8000 or 3000 in use | An old process is still running | Close the old terminal or kill the process |
 | Activation script blocked on Windows | Execution policy | Call `.\.venv\Scripts\python.exe` directly, as shown above |
 | Production site still calls localhost | `NEXT_PUBLIC_API_URL` changed after the build | Set it, then rebuild and redeploy |

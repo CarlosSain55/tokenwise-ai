@@ -226,90 +226,180 @@ test("context selection: auto-split, upload, select", async ({ page }) => {
   ).toContainText("USER QUERY");
 });
 
-test("guest history records runs and can delete them", async ({ page }) => {
-  await page.goto("/optimizer");
-  await page.getByRole("button", { name: analyze }).click();
-  await expect(
-    page.getByRole("region", { name: "Optimization results" }),
-  ).toBeVisible();
+const devLoginSkip = [
+  Boolean(process.env.E2E_PRODUCTION),
+  "The developer login is disabled in production builds (by design).",
+] as const;
 
-  await page.goto("/history");
-  await expect(page.getByText("Saved in this browser only")).toBeVisible();
-  const rows = page.locator(".history-table tbody tr");
-  const before = await rows.count();
-  expect(before).toBeGreaterThan(0);
-  await rows
-    .first()
-    .getByRole("button", { name: /Delete run/ })
-    .click();
-  await expect(rows).toHaveCount(before - 1);
-});
-
-test("sign in, import guest runs, save to account, sign out", async ({
-  page,
-}) => {
-  // A guest run first, so there is something to import.
-  await page.goto("/optimizer");
-  await page.getByRole("button", { name: analyze }).click();
-  await expect(
-    page.getByRole("region", { name: "Optimization results" }),
-  ).toBeVisible();
-
+/** Developer login; the name "Admin" maps to admin@dev.local (ADMIN_EMAILS). */
+async function signInAs(page: import("@playwright/test").Page, name: string) {
   await page.getByRole("link", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/signin/);
-  await page.getByPlaceholder("Your name").fill("Ada Tester");
+  await page.getByPlaceholder("Your name").fill(name);
   await page
     .getByRole("button", { name: /Sign in without Google\/GitHub/ })
     .click();
   await expect(page).toHaveURL(/\/optimizer/);
-  await expect(page.getByText("Ada Tester")).toBeVisible();
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+}
 
-  await page.goto("/history");
-  await expect(page.getByText("Saved to your account")).toBeVisible();
-  await page.getByRole("button", { name: "Import to my account" }).click();
-  await expect(
-    page.getByRole("button", { name: "Import to my account" }),
-  ).toHaveCount(0);
-  const rows = page.locator(".history-table tbody tr");
-  await expect(rows.first()).toBeVisible();
-  const imported = await rows.count();
+test.describe("admin-only pages", () => {
+  // Blocked pages answer 404, which the browser logs: expected here.
+  test.use({ allowedConsoleErrors: [/status of 404/] });
 
-  // New runs go to the account, with text when opted in.
-  await page.goto("/optimizer");
-  await page.getByRole("checkbox", { name: /Save prompt text/ }).check();
-  await page.getByRole("button", { name: analyze }).click();
-  await expect(
-    page.getByRole("region", { name: "Optimization results" }),
-  ).toBeVisible();
-  await page.goto("/history");
-  await expect(rows).toHaveCount(imported + 1);
+  test("guests cannot see Overview or History", async ({ page, request }) => {
+    await page.goto("/optimizer");
+    const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+    await expect(
+      nav.getByRole("link", { name: "Prompt Optimizer" }),
+    ).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Overview" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "History" })).toHaveCount(0);
 
-  // Reuse a saved prompt from the account.
-  await page.getByText("View prompts").first().click();
-  await page
-    .getByRole("link", { name: "Reuse optimized prompt" })
-    .first()
-    .click();
-  await expect(
-    page.getByText("Loaded a prompt from your history."),
-  ).toBeVisible();
+    for (const route of ["/dashboard", "/history"]) {
+      const response = await request.get(route);
+      expect(response.status(), route).toBe(404);
+      await page.goto(route);
+      await expect(
+        page.getByRole("heading", { name: "Page not found" }),
+      ).toBeVisible();
+    }
+  });
 
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/$/);
-  await page.goto("/history");
-  await expect(page.getByText("Saved in this browser only")).toBeVisible();
+  test("signed-in non-admins cannot see Overview or History", async ({
+    page,
+  }) => {
+    test.skip(...devLoginSkip);
+    await page.goto("/optimizer");
+    await signInAs(page, "Ada Tester");
+    const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+    await expect(nav.getByRole("link", { name: "History" })).toHaveCount(0);
+    await page.goto("/history");
+    await expect(
+      page.getByRole("heading", { name: "Page not found" }),
+    ).toBeVisible();
+    await page.goto("/dashboard");
+    await expect(
+      page.getByRole("heading", { name: "Page not found" }),
+    ).toBeVisible();
+    // The 404 page has no account menu; sign out from the workspace.
+    await page.goto("/optimizer");
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test("admin: import guest runs, save to account, reuse, delete, sign out", async ({
+    page,
+  }) => {
+    test.skip(...devLoginSkip);
+    // A guest run first, so there is something to import.
+    await page.goto("/optimizer");
+    await page.getByRole("button", { name: analyze }).click();
+    await expect(
+      page.getByRole("region", { name: "Optimization results" }),
+    ).toBeVisible();
+
+    await signInAs(page, "Admin");
+    const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+    await expect(nav.getByRole("link", { name: "Overview" })).toBeVisible();
+    await nav.getByRole("link", { name: "History" }).click();
+    await expect(page).toHaveURL(/\/history/);
+    await expect(page.getByText("Saved to your account")).toBeVisible();
+    await page.getByRole("button", { name: "Import to my account" }).click();
+    await expect(
+      page.getByRole("button", { name: "Import to my account" }),
+    ).toHaveCount(0);
+    const rows = page.locator(".history-table tbody tr");
+    await expect(rows.first()).toBeVisible();
+    const imported = await rows.count();
+
+    // New runs go to the account, with text when opted in.
+    await page.goto("/optimizer");
+    await page.getByRole("checkbox", { name: /Save prompt text/ }).check();
+    await page.getByRole("button", { name: analyze }).click();
+    await expect(
+      page.getByRole("region", { name: "Optimization results" }),
+    ).toBeVisible();
+    await page.goto("/history");
+    await expect(rows).toHaveCount(imported + 1);
+
+    // Delete one run.
+    await rows
+      .first()
+      .getByRole("button", { name: /Delete run/ })
+      .click();
+    await expect(rows).toHaveCount(imported);
+
+    // Reuse a saved prompt from the account.
+    await page.goto("/optimizer");
+    await page.getByRole("checkbox", { name: /Save prompt text/ }).check();
+    await page.getByRole("button", { name: analyze }).click();
+    await expect(
+      page.getByRole("region", { name: "Optimization results" }),
+    ).toBeVisible();
+    await page.goto("/history");
+    await page.getByText("View prompts").first().click();
+    await page
+      .getByRole("link", { name: "Reuse optimized prompt" })
+      .first()
+      .click();
+    await expect(
+      page.getByText("Loaded a prompt from your history."),
+    ).toBeVisible();
+
+    // Overview shows personal and server-wide statistics to the admin.
+    await page.goto("/dashboard");
+    await expect(
+      page.getByRole("heading", { name: /All users on this server/ }),
+    ).toBeVisible();
+    await expect(page.locator(".stat-row dd").first()).not.toHaveText("0");
+
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await page.goto("/history");
+    await expect(
+      page.getByRole("heading", { name: "Page not found" }),
+    ).toBeVisible();
+  });
 });
 
-test("dashboard shows personal and server statistics", async ({ page }) => {
-  await page.goto("/dashboard");
-  await expect(
-    page.getByRole("heading", { name: /All users on this server/ }),
-  ).toBeVisible();
-  await expect(page.locator(".stat-row dd").first()).not.toHaveText("0");
+test.describe("production only", () => {
+  // Visiting a missing page makes the browser log its 404 status: expected here.
+  test.use({ allowedConsoleErrors: [/status of 404/] });
+
+  test("production: security headers and a friendly 404 page", async ({
+    page,
+    request,
+  }) => {
+    test.skip(
+      !process.env.E2E_PRODUCTION,
+      "Security policy is production-only",
+    );
+    const response = await request.get("/optimizer");
+    const headers = response.headers();
+    expect(headers["content-security-policy"]).toContain(
+      "frame-ancestors 'none'",
+    );
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["x-powered-by"]).toBeUndefined();
+
+    // No sign-in button without real Google/GitHub sign-in configured.
+    await page.goto("/optimizer");
+    await expect(
+      page.getByRole("button", { name: /Analyze & optimize/ }),
+    ).toBeEnabled();
+    await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+
+    await page.goto("/this-page-does-not-exist");
+    await expect(
+      page.getByRole("heading", { name: "Page not found" }),
+    ).toBeVisible();
+  });
 });
 
 test("theme choice persists across reloads", async ({ page }) => {
-  await page.goto("/dashboard");
+  await page.goto("/optimizer");
   const toggle = page.getByRole("button", {
     name: /Switch to (dark|light) theme/,
   });
@@ -331,14 +421,7 @@ test("pages fit a phone screen without horizontal scrolling", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const route of [
-    "/",
-    "/dashboard",
-    "/optimizer",
-    "/context",
-    "/history",
-    "/signin",
-  ]) {
+  for (const route of ["/", "/optimizer", "/context", "/signin"]) {
     await page.goto(route);
     const overflow = await page.evaluate(
       () =>

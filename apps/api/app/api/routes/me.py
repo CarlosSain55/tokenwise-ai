@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_user
+from app.core.config import settings
 from app.db.models import User
 from app.db.session import get_db
 from app.db.users import MAX_HISTORY_PER_USER, add_runs, clear_runs, delete_run, list_runs
@@ -22,6 +23,7 @@ class MeOut(BaseModel):
     email: str | None
     name: str | None
     created_at: datetime
+    is_admin: bool = False
 
 
 class RunIn(BaseModel):
@@ -67,8 +69,14 @@ class RunOut(BaseModel):
 
 
 @router.get("", response_model=MeOut)
-def me(user: Annotated[User, Depends(require_user)]) -> User:
-    return user
+def me(user: Annotated[User, Depends(require_user)]) -> MeOut:
+    return MeOut(
+        id=user.id,
+        email=user.email,
+        name=user.name,
+        created_at=user.created_at,
+        is_admin=settings.is_admin_email(user.email),
+    )
 
 
 @router.get("/history", response_model=list[RunOut])

@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { HistoryTable } from "@/features/history/components/HistoryTable";
+import { requireAdminPage } from "@/lib/admin";
 
 export const metadata: Metadata = { title: "History" };
 
-export default function HistoryPage() {
+export default async function HistoryPage() {
+  await requireAdminPage();
   return (
     <DashboardShell active="/history">
       <PageHeader

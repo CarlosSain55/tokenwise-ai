@@ -32,8 +32,14 @@ jobs:
         run: ruff check .
       - name: Ruff format
         run: ruff format --check app tests migrations
-      - name: Tests
+      - name: Tests (SQLite)
         run: pytest -q
+      - name: Tests (PostgreSQL)
+        run: |
+          pip install pgserver
+          python scripts/test_postgres.py -q
+      - name: Dependency audit
+        run: pip-audit --skip-editable
 
   web:
     name: Web (lint + types + unit tests + build)
@@ -78,9 +84,12 @@ jobs:
       - name: Install browser
         working-directory: apps/web
         run: npx playwright install --with-deps chromium
-      - name: Run end-to-end tests
+      - name: Run end-to-end tests (development server)
         working-directory: apps/web
         run: npx playwright test
+      - name: Run end-to-end tests (production build)
+        working-directory: apps/web
+        run: npm run test:e2e:prod
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

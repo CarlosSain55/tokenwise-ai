@@ -10,14 +10,32 @@ from fastapi.responses import JSONResponse
 
 from app.api.router import api_router
 from app.core.auth import bearer_token, decode_token
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.db.migrate import upgrade_to_head
 from app.engine import claude_tokens, semantic
 from app.engine.claude_tokens import TokenCountUnavailable
+from app.middleware.hardening import ErrorShieldMiddleware, SecurityHeadersMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware, build_store
 from app.middleware.request_size import RequestSizeLimitMiddleware
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("tokenwise")
+
+
+class UnsafeConfiguration(RuntimeError):
+    """Raised at start-up when production settings are unsafe."""
+
+
+def check_production_settings(config: Settings) -> None:
+    """Refuse to start in production with unsafe settings; log softer warnings."""
+    if not config.is_production:
+        return
+    errors, warnings = config.production_problems()
+    for warning in warnings:
+        logger.warning("Production setting: %s", warning)
+    if errors:
+        raise UnsafeConfiguration(
+            "Refusing to start with ENVIRONMENT=production:\n- " + "\n- ".join(errors)
+        )
 
 
 @asynccontextmanager
@@ -35,27 +53,31 @@ def _rate_limit_subject(authorization: str) -> str | None:
     return identity.subject if identity else None
 
 
-def create_app() -> FastAPI:
-    claude_tokens.configure(settings.anthropic_api_key)
-    semantic.configure(settings.semantic_ranking, settings.semantic_model)
+def create_app(config: Settings = settings) -> FastAPI:
+    check_production_settings(config)
+    claude_tokens.configure(config.anthropic_api_key)
+    semantic.configure(config.semantic_ranking, config.semantic_model)
 
-    app = FastAPI(title=settings.app_name, version=settings.version, lifespan=lifespan)
+    app = FastAPI(title=config.app_name, version=config.version, lifespan=lifespan)
 
-    # Starlette runs the last-added middleware first: CORS -> rate limit -> size limit.
-    app.add_middleware(RequestSizeLimitMiddleware, max_bytes=settings.max_request_bytes)
+    # Starlette runs the last-added middleware first, so the request passes:
+    # CORS -> security headers -> error shield -> rate limit -> size limit -> routes.
+    app.add_middleware(RequestSizeLimitMiddleware, max_bytes=config.max_request_bytes)
     app.add_middleware(
         RateLimitMiddleware,
-        max_requests=settings.rate_limit_requests,
-        user_max_requests=settings.rate_limit_user_requests,
-        window_seconds=settings.rate_limit_window_seconds,
-        store=build_store(settings.rate_limit_backend, settings.redis_url),
-        trust_proxy_headers=settings.trust_proxy_headers,
+        max_requests=config.rate_limit_requests,
+        user_max_requests=config.rate_limit_user_requests,
+        window_seconds=config.rate_limit_window_seconds,
+        store=build_store(config.rate_limit_backend, config.redis_url),
+        trust_proxy_headers=config.trust_proxy_headers,
         identify_user=_rate_limit_subject,
     )
+    app.add_middleware(ErrorShieldMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware, hsts=config.is_production)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.allowed_origins,
-        allow_origin_regex=settings.cors_origin_regex or None,
+        allow_origins=config.allowed_origins,
+        allow_origin_regex=config.effective_cors_origin_regex,
         allow_credentials=False,  # auth uses bearer tokens, not cookies
         allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Content-Type", "Authorization"],

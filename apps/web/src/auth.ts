@@ -18,6 +18,18 @@ import Google from "next-auth/providers/google";
 
 const env = process.env;
 
+/** Emails allowed to see the admin pages (Overview, History). Comma-separated. */
+const adminEmails = new Set(
+  (env.ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean),
+);
+
+export function isAdminEmail(email: string | null | undefined): boolean {
+  return Boolean(email) && adminEmails.has(email!.toLowerCase());
+}
+
 export const devLoginEnabled =
   env.NODE_ENV !== "production" && env.AUTH_DEV_LOGIN === "true";
 
@@ -75,6 +87,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     session({ session, token }) {
       if (token.sub) session.user.id = token.sub;
+      session.user.isAdmin = isAdminEmail(token.email);
       return session;
     },
   },

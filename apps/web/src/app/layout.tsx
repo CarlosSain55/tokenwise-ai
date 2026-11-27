@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { authEnabled } from "@/auth";
 import { AuthProvider } from "@/lib/session";
 import "./globals.css";
@@ -25,10 +26,11 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-      </head>
       <body>
+        {/* next/script keeps React from warning about a raw <script> on client renders. */}
+        <Script id="theme-init" strategy="beforeInteractive">
+          {themeScript}
+        </Script>
         <AuthProvider enabled={authEnabled}>{children}</AuthProvider>
       </body>
     </html>

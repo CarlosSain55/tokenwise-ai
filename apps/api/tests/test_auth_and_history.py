@@ -171,3 +171,32 @@ def test_migrations_are_idempotent_and_adopt_existing_tables(tmp_path):
     upgrade_to_head(url)  # second run is a no-op
     tables = set(inspect(create_engine(url)).get_table_names())
     assert {"analysis_runs", "users", "user_runs", "alembic_version"} <= tables
+
+
+# ---------------------------------------------------------------- admin-only data
+
+
+def test_stats_are_admin_only(client):
+    assert client.get("/api/v1/stats").status_code == 401  # guest
+    normal = auth(make_token(sub="github:normal", email="someone@example.com"))
+    forbidden = client.get("/api/v1/stats", headers=normal)
+    assert forbidden.status_code == 403
+    assert forbidden.json()["detail"]["code"] == "ADMIN_ONLY"
+    admin = auth(make_token(sub="github:admin2", email="admin@example.com"))
+    assert client.get("/api/v1/stats", headers=admin).status_code == 200
+
+
+def test_admin_emails_are_case_insensitive(client):
+    boss = auth(make_token(sub="google:boss", email="boss@EXAMPLE.com"))
+    assert client.get("/api/v1/stats", headers=boss).status_code == 200
+
+
+def test_me_reports_admin_flag(client):
+    admin = client.get(
+        "/api/v1/me", headers=auth(make_token(sub="github:a3", email="admin@example.com"))
+    )
+    normal = client.get(
+        "/api/v1/me", headers=auth(make_token(sub="github:n3", email="n@example.com"))
+    )
+    assert admin.json()["is_admin"] is True
+    assert normal.json()["is_admin"] is False

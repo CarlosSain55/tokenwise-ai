@@ -20,7 +20,7 @@ export function UserMenu() {
       <Link
         className="user-menu sign-in-link"
         href={`/signin?callbackUrl=${encodeURIComponent(
-          pathname || "/dashboard",
+          pathname || "/optimizer",
         )}`}
       >
         <LogIn size={15} aria-hidden /> Sign in

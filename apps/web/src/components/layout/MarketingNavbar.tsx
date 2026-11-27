@@ -9,7 +9,7 @@ export function MarketingNavbar() {
       <nav aria-label="Main navigation" className="marketing-links">
         <a href="#how-it-works">How it works</a>
         <a href="#principles">Why TokenWise</a>
-        <Link href="/dashboard">Dashboard</Link>
+        <Link href="/context">Context Selection</Link>
       </nav>
       <Link className="nav-action" href="/optimizer">
         Open workspace <ArrowUpRight size={15} />

@@ -87,6 +87,21 @@ def get_optional_user(request: Request, db: Annotated[Session, Depends(get_db)])
     return upsert_user(db, identity)
 
 
+def require_admin(user: Annotated[object, Depends(get_optional_user)]):
+    """Signed-in user whose email is listed in ADMIN_EMAILS."""
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "LOGIN_REQUIRED", "message": "Sign in as an admin to see this."},
+        )
+    if not settings.is_admin_email(getattr(user, "email", None)):
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "ADMIN_ONLY", "message": "Only admins can see this."},
+        )
+    return user
+
+
 def require_user(user: Annotated[object, Depends(get_optional_user)]):
     if user is None:
         raise HTTPException(

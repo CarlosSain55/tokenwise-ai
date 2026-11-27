@@ -12,21 +12,26 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
+import { isAdminRequest } from "@/lib/admin";
 
 const navigation = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Overview", icon: LayoutDashboard, admin: true },
   { href: "/optimizer", label: "Prompt Optimizer", icon: Sparkles },
   { href: "/context", label: "Context Selection", icon: Layers3 },
-  { href: "/history", label: "History", icon: Clock3 },
+  { href: "/history", label: "History", icon: Clock3, admin: true },
 ];
 
-export function DashboardShell({
+export async function DashboardShell({
   children,
   active,
 }: {
   children: React.ReactNode;
   active: string;
 }) {
+  // Overview and History are admin-only (ADMIN_EMAILS); hide them from everyone else.
+  const admin = await isAdminRequest();
+  const visible = navigation.filter((item) => !("admin" in item) || admin);
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -35,7 +40,7 @@ export function DashboardShell({
         </div>
         <div className="sidebar-caption">WORKSPACE</div>
         <nav className="sidebar-menu" aria-label="Workspace navigation">
-          {navigation.map(({ href, label, icon: Icon }) => (
+          {visible.map(({ href, label, icon: Icon }) => (
             <Link
               href={href}
               key={href}

@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:prod": "cross-env E2E_PRODUCTION=1 playwright test"
   },
   "dependencies": {
     "jose": "6.2.18",
@@ -23,6 +24,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@tailwindcss/postcss": "^4.1.0",
+    "cross-env": "7.0.3",
     "@types/node": "^22.15.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
@@ -33,3 +35,4 @@
     "vitest": "4.1.12"
   }
 }
+
