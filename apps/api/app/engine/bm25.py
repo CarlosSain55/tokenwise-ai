@@ -4,7 +4,7 @@ import math
 from collections import Counter
 from dataclasses import dataclass
 
-from app.engine.text import detect_corpus_language, relevance_terms, tokenize
+from app.engine.text import detect_corpus_language, ms_vocabulary, relevance_terms, tokenize
 
 __all__ = ["MAX_CONTEXTS", "RankedContext", "rank_contexts", "tokenize"]
 
@@ -42,8 +42,10 @@ def rank_contexts(
         raise ValueError(f"Maximum {MAX_CONTEXTS} context blocks allowed")
 
     language = detect_corpus_language(query, contexts)
-    query_terms = set(relevance_terms(query, language))
-    documents = [relevance_terms(context, language) for context in contexts]
+    # Malay: the searched text itself decides ambiguous roots (memakan -> makan).
+    vocabulary = ms_vocabulary(query + " " + " ".join(contexts)) if language == "ms" else None
+    query_terms = set(relevance_terms(query, language, vocabulary))
+    documents = [relevance_terms(context, language, vocabulary) for context in contexts]
     count = len(documents)
     if count == 0:
         return []

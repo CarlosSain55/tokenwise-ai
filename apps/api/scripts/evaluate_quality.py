@@ -112,7 +112,9 @@ class OllamaProvider:
             "model": self.model,
             "messages": messages,
             "stream": False,
-            "options": {"temperature": 0},
+            # Deterministic; the repeat penalty and length cap stop small models from
+            # looping (a loop would distort the comparison).
+            "options": {"temperature": 0, "repeat_penalty": 1.15, "num_predict": 1200},
         }
         if schema:
             body["format"] = schema  # Ollama structured outputs
@@ -178,6 +180,69 @@ def check_answer(provider, request: str, answer: str) -> dict:
     return parse_verdict(text)
 
 
+# Applied to BOTH answers identically, so it never favours one side.
+ANSWER_SYSTEM = "Reply in the same language as the user's message."
+
+VERIFY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "violated": {"type": "boolean"},
+        "kind": {"type": "string", "enum": ["missing", "breaks_rule"]},
+        "evidence": {"type": "string"},
+    },
+    "required": ["violated", "kind", "evidence"],
+    "additionalProperties": False,
+}
+
+VERIFY_INSTRUCTIONS = """A reviewer claims that an ANSWER does not meet this REQUIREMENT.
+Check the claim carefully against the ANSWER text.
+- If the answer is MISSING something the requirement asks for, set kind "missing" and
+  evidence "".
+- If the answer contains something the requirement FORBIDS or does something wrongly,
+  set kind "breaks_rule" and copy the exact offending words from the ANSWER into
+  "evidence" (verbatim, at most 15 words).
+- If the requirement is actually met, set violated false.
+Reply only with JSON."""
+
+
+def _normalize(text: str) -> str:
+    return " ".join(text.casefold().split())
+
+
+def verify_failure(provider, request: str, answer: str, unmet: str) -> dict:
+    """Second, evidence-based look at a failed check. Returns the final verdict.
+
+    A failure stands only if the verifier agrees AND, for a rule-breaking claim, the
+    quoted evidence really occurs in the answer. This removes judge hallucinations
+    such as "uses the forbidden word" when the word is not there.
+    """
+    content = f"REQUEST:\n{request}\n\nREQUIREMENT:\n{unmet}\n\nANSWER:\n{answer}"
+    text = provider.chat(content, system=VERIFY_INSTRUCTIONS, schema=VERIFY_SCHEMA)
+    start, end = text.find("{"), text.rfind("}")
+    try:
+        data = json.loads(text[start : end + 1]) if start != -1 and end > start else {}
+    except json.JSONDecodeError:
+        data = {}
+    if not isinstance(data, dict) or not isinstance(data.get("violated"), bool):
+        return {"satisfied": False, "unmet_requirement": unmet, "overturned": False}
+    if not data["violated"]:
+        return {"satisfied": True, "unmet_requirement": "", "overturned": True}
+    evidence = str(data.get("evidence", "")).strip().strip("'\"")
+    if data.get("kind") == "breaks_rule" and (
+        not evidence or _normalize(evidence) not in _normalize(answer)
+    ):
+        return {"satisfied": True, "unmet_requirement": "", "overturned": True}
+    return {"satisfied": False, "unmet_requirement": unmet, "overturned": False}
+
+
+def judged(judge_provider, request: str, answer: str, verify: bool) -> dict:
+    verdict = check_answer(judge_provider, request, answer)
+    verdict["overturned"] = False
+    if verify and not verdict["satisfied"]:
+        verdict = verify_failure(judge_provider, request, answer, verdict["unmet_requirement"])
+    return verdict
+
+
 def build_cases(
     level: str,
     limit: int | None,
@@ -213,18 +278,22 @@ def run(
     model: str,
     provider_name: str,
     judge_provider=None,
+    verify: bool = True,
 ) -> dict:
-    """Answer with `provider`; judge with `judge_provider` (defaults to the same)."""
+    """Answer with `provider`; judge with `judge_provider` (defaults to the same).
+
+    With `verify`, every failed check gets an evidence-based second look (both sides).
+    """
     judge_provider = judge_provider or provider
     changed = [case for case in cases if case["compressed"] != case["prompt"]]
     results = []
     for number, case in enumerate(changed, start=1):
         print(f"[{number}/{len(changed)}] {case['prompt'][:60]!r}", flush=True)
-        answer_original = provider.chat(case["prompt"])
-        answer_compressed = provider.chat(case["compressed"])
+        answer_original = provider.chat(case["prompt"], system=ANSWER_SYSTEM)
+        answer_compressed = provider.chat(case["compressed"], system=ANSWER_SYSTEM)
         # Both answers are judged against the ORIGINAL request.
-        original = check_answer(judge_provider, case["prompt"], answer_original)
-        compressed = check_answer(judge_provider, case["prompt"], answer_compressed)
+        original = judged(judge_provider, case["prompt"], answer_original, verify)
+        compressed = judged(judge_provider, case["prompt"], answer_compressed, verify)
         results.append(
             {
                 **case,
@@ -235,6 +304,7 @@ def run(
                 "compressed_passed": compressed["satisfied"],
                 "compressed_unmet": compressed["unmet_requirement"],
                 "regression": original["satisfied"] and not compressed["satisfied"],
+                "overturned_failures": int(original["overturned"]) + int(compressed["overturned"]),
             }
         )
 
@@ -272,6 +342,7 @@ def run(
         "compressed_pass_rate": rate(compressed_passed),
         "regressions": regressions,
         "improvements": improvements,
+        "judge_errors_overturned": sum(r["overturned_failures"] for r in results),
     }
     return {"summary": summary, "results": results}
 
@@ -298,6 +369,11 @@ def main() -> None:
         help="JSON list of prompts (e.g. scripts/eval_prompts_ms.json for Bahasa Melayu).",
     )
     parser.add_argument("--report", default=str(REPORT), help="Where to write the JSON report.")
+    parser.add_argument(
+        "--no-verify",
+        action="store_true",
+        help="Skip the evidence-based second look at failed checks.",
+    )
     args = parser.parse_args()
     model = args.model or DEFAULT_MODELS[args.provider]
 
@@ -327,7 +403,15 @@ def main() -> None:
                 else ClaudeProvider(args.judge_model)
             )
             judge_provider.check()
-        report = run(provider, cases, args.level, model, args.provider, judge_provider)
+        report = run(
+            provider,
+            cases,
+            args.level,
+            model,
+            args.provider,
+            judge_provider,
+            verify=not args.no_verify,
+        )
     except ProviderError as error:
         sys.exit(f"Error: {error}")
 

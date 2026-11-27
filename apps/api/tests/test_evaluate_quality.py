@@ -100,3 +100,39 @@ def test_unreachable_ollama_gives_install_hint():
 )
 def test_parse_verdict_tolerates_chatty_small_models(text, expected):
     assert evaluate.parse_verdict(text)["satisfied"] is expected
+
+
+class ScriptedJudge:
+    """Returns canned JSON replies in order (for verify_failure)."""
+
+    def __init__(self, *replies: dict):
+        self.replies = [json.dumps(reply) for reply in replies]
+
+    def chat(self, prompt, system=None, schema=None):
+        return self.replies.pop(0)
+
+
+ANSWER = "Hujan jatuh dari langit biru\nMembawa kelembaban yang segar"
+
+
+def test_verify_overturns_rule_claim_whose_evidence_is_not_in_answer():
+    judge = ScriptedJudge({"violated": True, "kind": "breaks_rule", "evidence": "daun hijau"})
+    verdict = evaluate.verify_failure(judge, "Jangan guna 'daun'.", ANSWER, "Jangan guna 'daun'.")
+    assert verdict["satisfied"] is True and verdict["overturned"] is True
+
+
+def test_verify_keeps_rule_claim_with_real_evidence():
+    judge = ScriptedJudge({"violated": True, "kind": "breaks_rule", "evidence": "langit biru"})
+    verdict = evaluate.verify_failure(judge, "Jangan sebut langit.", ANSWER, "Jangan sebut langit.")
+    assert verdict["satisfied"] is False and verdict["overturned"] is False
+
+
+def test_verify_keeps_missing_content_claims():
+    judge = ScriptedJudge({"violated": True, "kind": "missing", "evidence": ""})
+    verdict = evaluate.verify_failure(judge, "Beri contoh.", ANSWER, "Beri contoh.")
+    assert verdict["satisfied"] is False
+
+
+def test_verify_overturns_when_verifier_disagrees():
+    judge = ScriptedJudge({"violated": False, "kind": "missing", "evidence": ""})
+    assert evaluate.verify_failure(judge, "x", ANSWER, "x")["satisfied"] is True

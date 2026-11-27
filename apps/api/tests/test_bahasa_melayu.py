@@ -162,3 +162,31 @@ def test_malay_quality_coverage_uses_stems():
     )
     assert result.missing_query_terms == []
     assert result.query_term_coverage == 100.0
+
+
+@pytest.mark.parametrize(
+    ("word", "corpus", "root"),
+    [
+        ("memakan", "makanan sihat", "makan"),  # m-root
+        ("memukul", "pukulan kuat", "pukul"),  # p-root
+        ("mengira", "kira jumlah", "kira"),  # k-root
+        ("mengambil", "ambil buku", "ambil"),  # vowel root
+        ("menanam", "tanaman padi", "tanam"),  # t-root
+        ("menilai", "nilai markah", "nilai"),  # n-root
+    ],
+)
+def test_ambiguous_prefix_uses_the_searched_text(word, corpus, root):
+    from app.engine.text import ms_vocabulary
+
+    assert stem_ms(word, ms_vocabulary(corpus)) == root
+
+
+def test_malay_ranking_resolves_ambiguous_roots():
+    contexts = [
+        "Senarai makanan sihat untuk sarapan.",
+        "Cara membaiki kereta yang rosak.",
+    ]
+    ranked = rank_contexts("Apa yang patut saya makan?", contexts)
+    assert ranked[0].index == 0 and ranked[0].bm25_score > 0
+    ranked = rank_contexts("Bila sesuai memakan buah?", ["Makanan ringan.", "Kereta rosak."])
+    assert ranked[0].index == 0 and ranked[0].bm25_score > 0

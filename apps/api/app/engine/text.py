@@ -192,34 +192,51 @@ def _ms_prefix(word: str) -> str:
     for p in ("meny", "peny"):
         if w.startswith(p) and len(w) - len(p) >= 3:
             return "s" + w[len(p) :]
+    return _ms_prefix_candidates(w)[0]
+
+
+def _ms_prefix_candidates(w: str) -> list[str]:
+    """Possible roots after a nasal prefix, most likely first.
+
+    Before a vowel, meN-/peN- may have absorbed the root's first letter or not:
+    memukul<-pukul but memakan<-makan; menulis<-tulis but menanam<-tanam (n kept);
+    mengira<-kira but mengambil<-ambil. All options are returned so the caller can
+    pick the one that occurs in the text being searched.
+    """
     for p in ("meng", "peng"):
         if w.startswith(p) and len(w) - len(p) >= 3:
-            return w[len(p) :]
+            rest = w[len(p) :]
+            return [rest, "k" + rest] if rest[0] in _VOWELS else [rest]
     for p in ("mem", "pem"):
         if w.startswith(p) and len(w) - len(p) >= 3:
             rest = w[len(p) :]
-            return rest if rest[0] in "bfv" else "p" + rest
+            if rest[0] in "bfv":
+                return [rest]
+            return ["p" + rest, "m" + rest] if rest[0] in _VOWELS else ["p" + rest]
     for p in ("men", "pen"):
         if w.startswith(p) and len(w) - len(p) >= 3:
             rest = w[len(p) :]
-            return rest if rest[0] in "cdjz" else "t" + rest
+            if rest[0] in "cdjz":
+                return [rest]
+            return ["t" + rest, "n" + rest] if rest[0] in _VOWELS else ["t" + rest]
     for p in ("me", "pe"):
         if w.startswith(p) and len(w) - len(p) >= 4 and w[len(p)] not in _VOWELS:
-            return w[len(p) :]
-    return w
+            return [w[len(p) :]]
+    return [w]
 
 
-def stem_ms(word: str) -> str:
-    """Light Malay stemming: one prefix, then a particle, then -kan/-an/-i.
+def _ms_unprefixed_candidates(word: str) -> list[str]:
+    primary = _ms_prefix(word)
+    for p in ("meng", "peng", "mem", "pem", "men", "pen"):
+        if word.startswith(p) and primary != word:
+            candidates = _ms_prefix_candidates(word)
+            if primary in candidates:
+                return candidates
+    return [primary]
 
-    The prefix goes first so roots that end like a suffix or particle keep it
-    (berjalan -> jalan, bertanya -> tanya). Suffixes go only if 4+ letters remain.
-    """
-    if len(word) <= 4 or word.isdigit():
-        return word
-    unprefixed = _ms_prefix(word)
-    had_prefix = unprefixed != word
-    word = unprefixed
+
+def _ms_finish(word: str, had_prefix: bool) -> str:
+    """Strip a particle, then -kan/-an/-i (see stem_ms)."""
     for particle in _MS_PARTICLES:
         if word.endswith(particle) and len(word) - len(particle) >= 4:
             word = word[: -len(particle)]
@@ -233,19 +250,58 @@ def stem_ms(word: str) -> str:
     return word
 
 
-def stemmer(language: Language):
-    return stem_ms if language == "ms" else stem
+def stem_ms(word: str, vocabulary: frozenset[str] | set[str] | None = None) -> str:
+    """Light Malay stemming: one prefix, then a particle, then -kan/-an/-i.
+
+    The prefix goes first so roots that end like a suffix or particle keep it
+    (berjalan -> jalan, bertanya -> tanya). Suffixes go only if 4+ letters remain.
+    For ambiguous nasal prefixes (memakan: pakan or makan?), the candidate root found
+    in `vocabulary` (words of the text being searched) wins.
+    """
+    if len(word) <= 4 or word.isdigit():
+        return word
+    candidates = _ms_unprefixed_candidates(word)
+    had_prefix = candidates[0] != word
+    stems = [_ms_finish(candidate, had_prefix) for candidate in candidates]
+    if vocabulary and len(stems) > 1:
+        # A root that occurs as a word in the text wins, stemmed exactly as that word
+        # is (menilai + "nilai" in the text -> "nilai", not "nila").
+        for candidate in candidates:
+            if candidate in vocabulary:
+                return stem_ms(candidate)
+        for stemmed in stems:
+            if stemmed in vocabulary:
+                return stemmed
+    return stems[0]
 
 
-def relevance_terms(text: str, language: Language = "en") -> list[str]:
+def ms_vocabulary(text: str) -> frozenset[str]:
+    """Words of a text plus their unambiguous stems, for choosing between roots."""
+    words = set(tokenize(text))
+    # Only unambiguous stems: an ambiguous word must not vote for its own default guess.
+    unambiguous = {stem_ms(word) for word in words if len(_ms_unprefixed_candidates(word)) == 1}
+    return frozenset(words | unambiguous)
+
+
+def stemmer(language: Language, vocabulary: frozenset[str] | None = None):
+    if language == "ms":
+        return lambda word: stem_ms(word, vocabulary)
+    return stem
+
+
+def relevance_terms(
+    text: str, language: Language = "en", vocabulary: frozenset[str] | None = None
+) -> list[str]:
     """Stemmed content words used for BM25 and coverage."""
-    stem_word = stemmer(language)
+    stem_word = stemmer(language, vocabulary)
     return [stem_word(word) for word in tokenize(text) if word not in STOPWORDS]
 
 
-def surface_forms(text: str, language: Language = "en") -> dict[str, str]:
+def surface_forms(
+    text: str, language: Language = "en", vocabulary: frozenset[str] | None = None
+) -> dict[str, str]:
     """Map each relevance term to the first original word that produced it."""
-    stem_word = stemmer(language)
+    stem_word = stemmer(language, vocabulary)
     forms: dict[str, str] = {}
     for word in tokenize(text):
         if word not in STOPWORDS:
