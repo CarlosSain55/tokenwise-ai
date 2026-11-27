@@ -108,6 +108,18 @@ test("Bahasa Melayu prompt: filler removed, Malay concise line", async ({
   await expect(clean).not.toContainText("Terima kasih");
 });
 
+test("works when opened as 127.0.0.1 instead of localhost", async ({
+  page,
+}) => {
+  // Regression: Next's dev server blocked its scripts for 127.0.0.1, so the page
+  // rendered but buttons did nothing (fixed with allowedDevOrigins).
+  await page.goto("http://127.0.0.1:3100/optimizer");
+  await page.getByRole("button", { name: analyze }).click();
+  await expect(
+    page.getByRole("region", { name: "Optimization results" }),
+  ).toBeVisible();
+});
+
 test("optimizer validates empty and too-long input", async ({ page }) => {
   await page.goto("/optimizer");
   await page.getByRole("button", { name: "Clear" }).click();

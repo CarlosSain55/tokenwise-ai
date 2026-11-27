@@ -16,6 +16,7 @@ import {
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ModelOptions, RemoteCountingNote } from "@/components/ui/ModelOptions";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import { useHydrated } from "@/hooks/useHydrated";
 import { ApiError, postJson } from "@/lib/api";
 import { applyDiff, diffWords } from "@/lib/diff";
 import { formatNumber } from "@/lib/format";
@@ -96,6 +97,9 @@ export function OptimizerWorkspace() {
   const [editedTokens, setEditedTokens] = useState<number | null>(null);
   const { copied, copy } = useCopyToClipboard();
 
+  // Inputs stay disabled until the page is interactive, so early clicks aren't lost.
+  const ready = useHydrated();
+  const busy = loading || !ready;
   const tooLong = prompt.length > MAX_PROMPT_CHARS;
   const selectedModel = findModel(capabilities, model);
 
@@ -247,7 +251,7 @@ export function OptimizerWorkspace() {
           <select
             id="model"
             value={model}
-            disabled={loading}
+            disabled={busy}
             onChange={(event) => {
               setModel(event.target.value);
               resetResult();
@@ -259,7 +263,7 @@ export function OptimizerWorkspace() {
           <select
             id="level"
             value={level}
-            disabled={loading}
+            disabled={busy}
             title={LEVEL_DESCRIPTIONS[level]}
             onChange={(event) => {
               setLevel(event.target.value as CompressionLevel);
@@ -280,7 +284,7 @@ export function OptimizerWorkspace() {
           <input
             type="checkbox"
             checked={concise}
-            disabled={loading}
+            disabled={busy}
             onChange={(event) => updateConcise(event.target.checked)}
           />
           <span>
@@ -305,7 +309,7 @@ export function OptimizerWorkspace() {
           <textarea
             aria-label="Original prompt"
             value={prompt}
-            disabled={loading}
+            disabled={busy}
             onChange={(event) => updatePrompt(event.target.value)}
             onKeyDown={(event) => {
               // Ctrl/Cmd + Enter submits.
@@ -325,7 +329,7 @@ export function OptimizerWorkspace() {
               <button
                 type="button"
                 className="text-button"
-                disabled={loading}
+                disabled={busy}
                 onClick={() => updatePrompt(DEMO_PROMPT)}
               >
                 Load sample
@@ -333,7 +337,7 @@ export function OptimizerWorkspace() {
               <button
                 type="button"
                 className="text-button"
-                disabled={loading || !prompt}
+                disabled={busy || !prompt}
                 onClick={() => updatePrompt("")}
               >
                 Clear
@@ -441,7 +445,7 @@ export function OptimizerWorkspace() {
           type="button"
           className="optimize-button"
           onClick={handleOptimize}
-          disabled={loading || !prompt.trim() || tooLong}
+          disabled={busy || !prompt.trim() || tooLong}
           title="Ctrl + Enter"
         >
           {loading ? (
@@ -449,14 +453,14 @@ export function OptimizerWorkspace() {
           ) : (
             <Sparkles size={17} />
           )}
-          {loading ? "Analyzing…" : "Analyze & optimize"}
+          {!ready ? "Loading…" : loading ? "Analyzing…" : "Analyze & optimize"}
           <ArrowRight size={17} />
         </button>
         <label className="checkbox-row save-toggle">
           <input
             type="checkbox"
             checked={savePromptText}
-            disabled={loading}
+            disabled={busy}
             onChange={(event) => setSavePromptText(event.target.checked)}
           />
           <span>

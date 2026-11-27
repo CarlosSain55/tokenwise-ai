@@ -45,7 +45,7 @@ export default defineConfig({
       env: {
         DATABASE_URL: `sqlite:///${dbFile.replace(/\\/g, "/")}`,
         API_TOKEN_SECRET: sharedSecret,
-        CORS_ORIGINS: `http://localhost:${WEB_PORT}`,
+        CORS_ORIGINS: `http://localhost:${WEB_PORT},http://127.0.0.1:${WEB_PORT}`,
         SEMANTIC_RANKING: "false",
         ANTHROPIC_API_KEY: "",
         RATE_LIMIT_REQUESTS: "1000",

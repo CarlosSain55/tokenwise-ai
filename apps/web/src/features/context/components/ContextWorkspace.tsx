@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
+import { useHydrated } from "@/hooks/useHydrated";
 import { FileUp, Layers3, RefreshCw, Scissors } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ModelOptions, RemoteCountingNote } from "@/components/ui/ModelOptions";
@@ -65,6 +66,10 @@ export function ContextWorkspace() {
   const { status } = useAuth();
   const signedIn = status === "authenticated";
 
+  // Inputs stay disabled until the page is interactive, so early clicks aren't lost.
+  const ready = useHydrated();
+  const busy = loading || !ready;
+
   // Same block boundaries are sent to the API, so indices stay aligned.
   const contextBlocks = useMemo(
     () => splitBlocks(contextInput),
@@ -79,7 +84,7 @@ export function ContextWorkspace() {
   const tooMuch =
     contextBlocks.length > MAX_BLOCKS || totalChars > MAX_TOTAL_CHARS;
   const canSubmit =
-    !loading &&
+    !busy &&
     budgetValid &&
     !tooMuch &&
     query.trim() !== "" &&
@@ -184,7 +189,7 @@ export function ContextWorkspace() {
           <textarea
             rows={3}
             value={query}
-            disabled={loading}
+            disabled={busy}
             onChange={(e) => {
               setQuery(e.target.value);
               invalidate();
@@ -201,7 +206,7 @@ export function ContextWorkspace() {
               <button
                 type="button"
                 className="text-button"
-                disabled={loading || !contextInput.trim()}
+                disabled={busy || !contextInput.trim()}
                 onClick={splitAutomatically}
                 title="Split the text into blocks at paragraph breaks"
               >
@@ -210,7 +215,7 @@ export function ContextWorkspace() {
               <button
                 type="button"
                 className="text-button"
-                disabled={loading}
+                disabled={busy}
                 onClick={() => fileInput.current?.click()}
               >
                 <FileUp size={13} aria-hidden /> Upload file
@@ -241,7 +246,7 @@ export function ContextWorkspace() {
             id="context-blocks"
             rows={10}
             value={contextInput}
-            disabled={loading}
+            disabled={busy}
             spellCheck={false}
             onChange={(e) => replaceContexts(e.target.value)}
           />
@@ -257,7 +262,7 @@ export function ContextWorkspace() {
               <input
                 type="checkbox"
                 checked={mandatoryIndices.includes(index)}
-                disabled={loading}
+                disabled={busy}
                 onChange={(event) =>
                   toggleMandatory(index, event.target.checked)
                 }
@@ -285,7 +290,7 @@ export function ContextWorkspace() {
               min={1}
               max={MAX_TOKEN_BUDGET}
               value={Number.isNaN(budget) ? "" : budget}
-              disabled={loading}
+              disabled={busy}
               aria-invalid={!budgetValid}
               onChange={(e) => {
                 setBudget(e.target.valueAsNumber);
@@ -297,7 +302,7 @@ export function ContextWorkspace() {
             <span className="field-label">Model</span>
             <select
               value={model}
-              disabled={loading}
+              disabled={busy}
               onChange={(e) => {
                 setModel(e.target.value);
                 invalidate();
@@ -311,7 +316,7 @@ export function ContextWorkspace() {
             <span className="field-label">Relevance ranking</span>
             <select
               value={ranking}
-              disabled={loading}
+              disabled={busy}
               onChange={(e) => {
                 setRanking(e.target.value as RankingMode);
                 invalidate();
@@ -343,7 +348,11 @@ export function ContextWorkspace() {
           ) : (
             <Layers3 size={17} />
           )}
-          {loading ? "Analyzing…" : "Select relevant context"}
+          {!ready
+            ? "Loading…"
+            : loading
+            ? "Analyzing…"
+            : "Select relevant context"}
         </button>
 
         {error && (
