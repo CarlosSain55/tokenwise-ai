@@ -16,32 +16,29 @@
 - Node.js 20.9+ (an active LTS release recommended), npm, Python 3.11+.
 - No API keys, cloud deployment, or paid services required. Sign-in and Claude counting are optional (see `docs/DOCUMENTATION.md` sections 16 and 1).
 
-## 1. Start frontend (PowerShell, repository root)
+## 1. First-time setup (PowerShell, repository root)
 
 ```powershell
 npm install
 Copy-Item apps/web/.env.example apps/web/.env.local
+
+cd apps/api
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev,all]"   # or ".[dev]" for the minimal set
+Copy-Item .env.example .env
+cd ../..
+```
+
+## 2. Run (one command, repository root)
+
+```powershell
 npm run dev
 ```
 
-Visit http://localhost:3000 and navigate to **Optimizer**. Until the API starts, optimization actions show a friendly connection error.
-
-## 2. Start backend (another PowerShell terminal)
-
-```powershell
-cd apps/api
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev,all]"   # or ".[dev]" for the minimal set
-Copy-Item .env.example .env
-uvicorn app.main:app --reload
-```
-
-If Windows blocks activation, use `.\.venv\Scripts\python.exe -m pip install -e ".[dev]"` and `.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload` directly.
-
-Visit http://127.0.0.1:8000/docs for interactive API documentation and http://127.0.0.1:8000/api/v1/health for a health response.
-
-**Run both apps simultaneously** (separate terminals). Then test the sample prompt on http://localhost:3000/optimizer.
+This starts the API and the website together and prints the link when both are ready:
+http://localhost:3000/optimizer (API docs: http://127.0.0.1:8000/docs). Press **Ctrl + C**
+to stop both. Use other ports with `npm run dev -- --api-port 8001 --web-port 3001`.
+To run only the website: `npm run dev:web`.
 
 ## 3. Optional: use MySQL Workbench
 

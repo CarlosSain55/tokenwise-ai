@@ -63,17 +63,28 @@ py -m venv .venv
 Copy-Item .env.example .env
 ```
 
-### Run (two terminals)
+### Run (one command)
 
 ```powershell
-# Terminal 1: API
-cd apps/api
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+# Repository root
+npm run dev
 ```
 
+`scripts/dev.mjs` starts the API (port 8000) and the website (port 3000) together:
+- Output from each is prefixed `[api]` / `[web]`.
+- It prints the link once both answer.
+- **Ctrl + C** stops both, including their reloader processes.
+- Before starting, it checks the Python environment, the npm packages and free ports,
+  and explains how to fix anything missing.
+
+Other ports: `npm run dev -- --api-port 8001 --web-port 3001`. Website only:
+`npm run dev:web`.
+
+To run the API by itself (for example, when debugging):
+
 ```powershell
-# Terminal 2: website (repository root)
-npm run dev
+cd apps/api
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
 | URL | What |

@@ -6,12 +6,13 @@
     "apps/web"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace @tokenwise/web",
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "npm run dev --workspace @tokenwise/web",
     "build": "npm run build --workspace @tokenwise/web",
     "lint": "npm run lint --workspace @tokenwise/web",
     "typecheck": "npm run typecheck --workspace @tokenwise/web",
-    "format": "prettier --write apps/web package.json .prettierrc.json .vscode/*.json",
-    "format:check": "prettier --check apps/web package.json .prettierrc.json .vscode/*.json",
+    "format": "prettier --write apps/web scripts package.json .prettierrc.json .vscode/*.json",
+    "format:check": "prettier --check apps/web scripts package.json .prettierrc.json .vscode/*.json",
     "test": "npm run test --workspace @tokenwise/web",
     "test:e2e": "npm run test:e2e --workspace @tokenwise/web"
   },
