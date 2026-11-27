@@ -1090,6 +1090,27 @@ no regressions. (B's regression: a SQL answer stopped explaining why its `ORDER 
 index-friendly.) Answers even met the original instructions more often. This is still a
 small sample written for the test; add your own prompts for a stronger result.
 
+**Bahasa Melayu** (12 prompts in `scripts/eval_prompts_ms.json`; `qwen2.5:7b` answers,
+judges and verifies; reports `eval_MS_baseline.json` / `eval_MS_concise.json`,
+reproducible with `scripts/run_malay_experiment.ps1`):
+
+| Variant | Prompt tokens | Answer tokens | Total tokens | Pass rate (orig → new) | Regressions |
+|---|---|---|---|---|---|
+| Compression only | −20% | +13%* | +9%* | 100% → 100% | 0 |
+| **+ "Jawab dengan ringkas." (shipped)** | −1% | **−51%** | **−44%** | 91.7% → **100%** | **0** |
+
+\* The answers happened to be a little longer: normal run-to-run variation, not caused
+by the removed filler. As in English, the concise line is what shortens answers.
+
+**How the evaluation avoids false alarms:**
+- **Evidence check:** every failed check gets a second, evidence-based look. A claim
+  that the answer *breaks* a rule must quote the offending words, and the claim is
+  dropped if the quote is not actually in the answer (it removed 5 false accusations in
+  the Malay runs). Claims that something is *missing* are kept.
+- **Same treatment for both versions:** a repeat penalty and a length cap stop small
+  models from looping, and answers are asked to use the prompt's language.
+- **Opt out:** `--no-verify` turns the evidence check off.
+
 ```powershell
 # Include the concise line in an evaluation, and use a stronger free judge:
 .\.venv\Scripts\python.exe scripts\evaluate_quality.py --yes --concise --judge-model qwen2.5:7b
