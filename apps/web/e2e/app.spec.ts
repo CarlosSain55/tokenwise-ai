@@ -146,6 +146,45 @@ test("works via the computer's network address (plain http)", async ({
   await expect(page.locator(".error-banner")).toHaveCount(0);
 });
 
+test("diff: an added line starts on its own line, not glued to the text", async ({
+  page,
+}) => {
+  await page.goto("/optimizer");
+  await page
+    .getByLabel("Original prompt")
+    .fill("saya suka makan. saya suka minum\n");
+  await page.getByRole("button", { name: analyze }).click();
+  const diff = page.getByTestId("diff-view");
+  await expect(diff).toContainText("Jawab dengan ringkas.");
+
+  // Measure where "saya" (line start) and "Jawab" are drawn.
+  const layout = await diff.evaluate((root) => {
+    const rectOf = (needle: string) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = node.textContent?.indexOf(needle) ?? -1;
+        if (at >= 0) {
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + needle.length);
+          return range.getBoundingClientRect();
+        }
+      }
+      return null;
+    };
+    const first = rectOf("saya")!;
+    const added = rectOf("Jawab")!;
+    return {
+      firstLeft: first.left,
+      firstTop: first.top,
+      left: added.left,
+      top: added.top,
+    };
+  });
+  expect(Math.abs(layout.left - layout.firstLeft)).toBeLessThan(3); // starts a line
+  expect(layout.top).toBeGreaterThan(layout.firstTop + 10); // below the text
+});
+
 test("optimizer validates empty and too-long input", async ({ page }) => {
   await page.goto("/optimizer");
   await page.getByRole("button", { name: "Clear" }).click();

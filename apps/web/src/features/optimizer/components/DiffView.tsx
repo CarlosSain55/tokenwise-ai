@@ -18,7 +18,11 @@ interface DiffViewProps {
 
 /**
  * Inline diff: removed text struck through in red, new text in green.
- * Each change is a button; clicking it undoes (or re-applies) that change.
+ * Each change can be clicked (or focused and activated with Enter/Space) to undo it.
+ *
+ * Changes are inline <span role="button"> elements, not <button>s: browsers always
+ * lay out a <button> as one box, so line breaks inside a change (e.g. an added line)
+ * could not flow with the text and the change appeared glued to the line above.
  */
 export function DiffView({ parts, reverted, onToggle }: DiffViewProps) {
   return (
@@ -35,13 +39,20 @@ export function DiffView({ parts, reverted, onToggle }: DiffViewProps) {
               part.added.trim() ? `remove “${part.added.trim()}”` : ""
             }${subtle ? "restore spacing" : ""}`;
         return (
-          <button
+          <span
             key={index}
-            type="button"
+            role="button"
+            tabIndex={0}
             className={`diff-hunk${undone ? " undone" : ""}${
               subtle ? " subtle" : ""
             }`}
             onClick={() => onToggle(index)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onToggle(index);
+              }
+            }}
             title={label}
             aria-label={label}
             aria-pressed={undone}
@@ -56,7 +67,7 @@ export function DiffView({ parts, reverted, onToggle }: DiffViewProps) {
                 {part.added && <ins>{part.added}</ins>}
               </>
             )}
-          </button>
+          </span>
         );
       })}
     </div>
