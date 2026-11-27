@@ -30,8 +30,13 @@ RULE_DESCRIPTIONS = {
     "adjacent_duplicate_lines": "Removed a line repeated immediately after itself",
     "repeated_lines": "Removed a line that already appeared earlier",
     "repeated_sentences": "Removed a sentence that already appeared earlier",
-    "filler_phrases": "Removed politeness/filler phrases (e.g. 'please', 'I would like you to')",
-    "wordy_phrases": "Shortened wordy phrases (e.g. 'in order to' -> 'to')",
+    "filler_phrases": (
+        "Removed politeness/filler phrases (e.g. 'please', 'I would like you to', 'sila', "
+        "'terima kasih')"
+    ),
+    "wordy_phrases": (
+        "Shortened wordy phrases (e.g. 'in order to' -> 'to', 'dalam usaha untuk' -> 'untuk')"
+    ),
     "near_duplicate_lines": "Removed a line whose words are all contained in an earlier line",
     "markdown_emphasis": "Removed **bold** / __emphasis__ markers",
 }
@@ -167,7 +172,7 @@ def _repeated_sentences(lines: list[str], seen: set[str], result: CompressionRes
 # Politeness and hedging that carry no instruction. Matched case-insensitively at
 # word boundaries; the next word is re-capitalized when a sentence start is removed.
 _FILLERS = [
-    r"^(?:hello|hi|hey)(?: there)?[!,.]",
+    r"^(?:hello|hi|hey|hai|helo|salam|assalamualaikum)(?: there| semua)?[!,.]",
     r"i would (?:really )?appreciate it if you could",
     r"it would be (?:great|helpful|nice) if you could",
     r"i (?:would like|want|need) you to",
@@ -178,12 +183,30 @@ _FILLERS = [
     r"feel free to",
     r"thank you(?: (?:so|very) much)?(?: in advance)?[.!]?",
     r"thanks(?: in advance)?[.!]?",
+    # Bahasa Melayu. "kalau boleh" (if possible) is kept: removing it would turn an
+    # optional request into a requirement. "minta" is kept: often content (minta maaf).
+    r"sila",
+    r"saya (?:nak|mahu|ingin|hendak) (?:anda|awak|kamu|korang) (?:untuk )?",
+    r"saya harap (?:anda|awak|kamu) (?:boleh|dapat) ",
+    (
+        r"terima kasih(?: (?:banyak|banyak-banyak|sangat))?(?: (?:ya|ye))?"
+        r"(?: (?:terlebih dahulu|awal-awal))?[.!]?"
+    ),
 ]
 _FILLER_RE = re.compile(r"\b(?:" + "|".join(_FILLERS) + r")\s*", re.IGNORECASE)
 # Only at a sentence start: "Could you explain X?" -> "Explain X?", but never
 # "What would you recommend?".
 _LEADING_ASK_RE = re.compile(
-    r"(^|[.!?]\s+)(?:could|can|would|will) you (?:please |kindly )?(?=\w)", re.IGNORECASE
+    r"(^|[.!?]\s+)(?:"
+    r"(?:could|can|would|will) you (?:please |kindly )?"
+    # Malay: "Boleh anda/awak...", "Boleh tak awak tolong...", "Tolong...", "Mohon...".
+    # A bare "Boleh ...?" is kept: it may mean "Can I ...?".
+    r"|boleh(?:kah)? (?:tak |tidak )?(?:anda|awak|kamu|korang) (?:tolong )?"
+    r"|boleh (?:tak )?tolong "
+    r"|tolong "
+    r"|mohon "
+    r")(?=\w)",
+    re.IGNORECASE,
 )
 
 # Wordy phrase -> concise equivalent with the same meaning.
@@ -215,6 +238,25 @@ _WORDY = {
     "subsequent to": "after",
     "each and every": "every",
     "first and foremost": "first",
+    # Bahasa Melayu
+    "dalam usaha untuk": "untuk",
+    "bagi tujuan untuk": "untuk",
+    "bagi tujuan": "untuk",
+    "disebabkan oleh fakta bahawa": "kerana",
+    "oleh kerana": "kerana",
+    "pada masa ini": "kini",
+    "pada masa sekarang": "kini",
+    "sekiranya": "jika",
+    "seandainya": "jika",
+    "adalah penting untuk diambil perhatian bahawa": "nota:",
+    "ambil perhatian bahawa": "nota:",
+    "pastikan bahawa": "pastikan",
+    "dan juga": "dan",
+    "serta juga": "serta",
+    "sebelum daripada": "sebelum",
+    "selepas daripada": "selepas",
+    "mampu untuk": "mampu",
+    "dengan secepat mungkin": "secepat mungkin",
 }
 _WORDY_RE = re.compile(
     r"\b(" + "|".join(re.escape(k) for k in sorted(_WORDY, key=len, reverse=True)) + r")\b",

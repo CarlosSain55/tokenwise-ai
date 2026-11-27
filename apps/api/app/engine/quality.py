@@ -7,7 +7,7 @@ judged relevant by meaning are also considered when flagging risky exclusions.
 from dataclasses import dataclass
 
 from app.engine.bm25 import RankedContext, rank_contexts
-from app.engine.text import relevance_terms, surface_forms
+from app.engine.text import detect_corpus_language, relevance_terms, surface_forms
 
 
 @dataclass(frozen=True)
@@ -35,10 +35,11 @@ def evaluate_selection(
         raise ValueError("Selected context index out of range")
 
     selected_set = set(selected_indices)
-    forms = surface_forms(query)  # stem -> word as typed by the user
+    language = detect_corpus_language(query, contexts)
+    forms = surface_forms(query, language)  # stem -> word as typed by the user
     query_terms = set(forms)
     selected_text = "\n\n".join(contexts[index] for index in sorted(selected_set))
-    selected_terms = set(relevance_terms(selected_text))
+    selected_terms = set(relevance_terms(selected_text, language))
 
     covered = query_terms & selected_terms
     missing = sorted(forms[term] for term in query_terms - selected_terms)

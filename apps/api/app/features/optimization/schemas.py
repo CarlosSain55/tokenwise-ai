@@ -82,6 +82,8 @@ class OptimizationResponse(BaseModel):
     removed_lines: int
     model: str
     level: Level
+    # Detected prompt language: "en" (English) or "ms" (Bahasa Melayu).
+    language: Literal["en", "ms"] = "en"
     strategy: str
     changes: list[AppliedChange]
     # Concise-answer instruction (opt-in): whether it was added and what it cost.

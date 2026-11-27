@@ -4,7 +4,7 @@ import math
 from collections import Counter
 from dataclasses import dataclass
 
-from app.engine.text import relevance_terms, tokenize
+from app.engine.text import detect_corpus_language, relevance_terms, tokenize
 
 __all__ = ["MAX_CONTEXTS", "RankedContext", "rank_contexts", "tokenize"]
 
@@ -41,8 +41,9 @@ def rank_contexts(
     if len(contexts) > MAX_CONTEXTS:
         raise ValueError(f"Maximum {MAX_CONTEXTS} context blocks allowed")
 
-    query_terms = set(relevance_terms(query))
-    documents = [relevance_terms(context) for context in contexts]
+    language = detect_corpus_language(query, contexts)
+    query_terms = set(relevance_terms(query, language))
+    documents = [relevance_terms(context, language) for context in contexts]
     count = len(documents)
     if count == 0:
         return []

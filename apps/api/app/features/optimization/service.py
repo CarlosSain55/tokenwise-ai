@@ -4,7 +4,7 @@ from app.engine import semantic
 from app.engine.brevity import add_concise_instruction
 from app.engine.compression import RULE_DESCRIPTIONS, compress
 from app.engine.jaccard import detect_similar_lines
-from app.engine.text import negation_mismatch, tokenize
+from app.engine.text import detect_language, negation_mismatch, tokenize
 from app.engine.tokenizer import count_tokens, percentage
 from app.features.optimization.schemas import (
     AppliedChange,
@@ -134,6 +134,7 @@ def analyze_prompt(request: OptimizationRequest) -> OptimizationResponse:
         removed_lines=removed_lines,
         model=request.model,
         level=request.level,
+        language=detect_language(request.prompt),
         strategy=f"haco_compression_{request.level}" + ("_concise" if instruction_added else ""),
         changes=changes,
         concise_instruction_added=instruction_added,

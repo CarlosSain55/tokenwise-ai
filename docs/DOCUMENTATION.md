@@ -396,6 +396,27 @@ smaller**, return the original unchanged and report no changes.
 (it can mean "only"), "literally" or "actually", or removing a question like
 "What would you recommend?".
 
+### 5.2a Bahasa Melayu
+
+Compression applies the Malay and English rules together, so mixed prompts work.
+
+| Removed (filler) | Kept on purpose |
+|---|---|
+| Greetings at line start (*Hai, Assalamualaikum*), *sila*, *Saya nak/mahu awak…*, *Saya harap anda boleh…*, *Terima kasih (banyak) (terlebih dahulu)*; at a sentence start: *Tolong…*, *Mohon…*, *Boleh (tak) anda/awak (tolong)…* | *Kalau boleh* (makes a request optional), a bare *Boleh…?* (may mean "Can **I**…?"), *minta* (often content: *minta maaf*) |
+
+Wordy phrases: *dalam usaha untuk → untuk*, *bagi tujuan → untuk*, *sekiranya →
+jika*, *pada masa ini → kini*, *pastikan bahawa → pastikan*, *dan juga → dan*,
+*sebelum daripada → sebelum*, and more.
+
+**Other parts of the system:**
+
+| Part | Malay behaviour |
+|---|---|
+| Negation (protects opposite instructions) | *tidak, tak, jangan, bukan, tanpa, kecuali, elak(kan), usah, belum, tiada* |
+| Concise line | **"Jawab dengan ringkas."** for Malay prompts ("Be concise." for English). Skipped when the prompt already sets a length or format: *ringkaskan, secara terperinci, dalam tiga ayat, tidak lebih daripada 5 perkara, jawab ya atau tidak* |
+| Language detection (`text.detect_language`) | Counts Malay vs. English function words; the API reports `language: "en" \| "ms"` |
+| Context ranking | Malay stopwords plus light stemming: one prefix (*meN-, peN-, ber-, ter-, di-, per-, ke-…-an*, with *meny-→s, mem-→p, men-→t*), then a particle (*-nya, -lah, -kah*), then *-kan/-an/-i*. So *menggunakan / penggunaan → guna*, *berjalan / perjalanan → jalan*, *belajar / pelajaran → ajar* |
+
 ### 5.3 Jaccard similarity (`engine/jaccard.py`)
 
 ```
@@ -581,6 +602,7 @@ The server's capabilities. The web app builds its model menu from this.
 | `model`, `level`, `strategy` | string | e.g. `haco_compression_balanced` |
 | `changes` | `{rule, description, count}[]` | Rules that fired (see 5.2), plus `concise_instruction` when added |
 | `concise_instruction_added`, `concise_instruction_tokens` | bool, int | Whether the concise line was added and its prompt-token cost |
+| `language` | `en` \| `ms` | Detected prompt language (English or Bahasa Melayu) |
 | `warnings` | string[] | Review reminders and explanations |
 | `similarity_matches` | `{first_line, second_line, score, method, opposite_meaning_risk}[]` | Line numbers refer to `optimized_text`; `method` is `lexical` or `semantic` |
 
@@ -950,8 +972,12 @@ include the router in `app/api/router.py`. Keep algorithms in `engine/`.
 
 - **Rule-based compression.** It does not understand the prompt; it removes only
   patterns that are safe by design. Always review the output.
-- **English-oriented rules.** Filler phrases, wordy phrases, stopwords and stemming are
-  English. Other languages get whitespace and duplicate removal only.
+- **Two languages.** Filler/wordy rules, stopwords, stemming, negation checks and the
+  concise line cover English and Bahasa Melayu (including mixed Malay-English). Other
+  languages get whitespace and duplicate removal only.
+- **Malay stemming is light.** It is rule-based without a dictionary, so a few forms are
+  ambiguous (for example *mem-* before a vowel: *memukul* ← *pukul* but *memakan* ←
+  *makan*).
 - **BM25 needs shared words.** Synonyms with no overlap ("library" vs "dependencies") are
   missed unless hybrid ranking is enabled.
 - **The default embedding model is small.** Very short queries can't be separated reliably

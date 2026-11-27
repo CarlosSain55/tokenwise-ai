@@ -87,6 +87,27 @@ test("concise-answer line is added, visible, optional and remembered", async ({
   await toggle.check(); // restore the default for later tests
 });
 
+test("Bahasa Melayu prompt: filler removed, Malay concise line", async ({
+  page,
+}) => {
+  await page.goto("/optimizer");
+  await page
+    .getByLabel("Original prompt")
+    .fill(
+      "Assalamualaikum! Boleh tak awak tolong terangkan apa itu fungsi async dalam Python? Sila berikan contoh yang mudah. Terima kasih banyak!",
+    );
+  await page.getByRole("button", { name: analyze }).click();
+
+  const results = page.getByRole("region", { name: "Optimization results" });
+  await expect(results).toContainText("Bahasa Melayu");
+  await page.getByRole("button", { name: "Clean" }).click();
+  const clean = page.getByTestId("result-text");
+  await expect(clean).toContainText("Terangkan apa itu fungsi async");
+  await expect(clean).toContainText("Jawab dengan ringkas.");
+  await expect(clean).not.toContainText("Sila");
+  await expect(clean).not.toContainText("Terima kasih");
+});
+
 test("optimizer validates empty and too-long input", async ({ page }) => {
   await page.goto("/optimizer");
   await page.getByRole("button", { name: "Clear" }).click();

@@ -25,6 +25,8 @@ export interface OptimizationResult {
   removed_lines: number;
   model: string;
   level: CompressionLevel;
+  /** Detected prompt language. */
+  language: "en" | "ms";
   strategy: string;
   changes: AppliedChange[];
   concise_instruction_added: boolean;

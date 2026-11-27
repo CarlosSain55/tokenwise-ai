@@ -31,7 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.engine.brevity import CONCISE_INSTRUCTION, add_concise_instruction
+from app.engine.brevity import add_concise_instruction
 from app.engine.compression import LEVELS, compress
 from app.engine.tokenizer import count_tokens
 
@@ -178,13 +178,22 @@ def check_answer(provider, request: str, answer: str) -> dict:
     return parse_verdict(text)
 
 
-def build_cases(level: str, limit: int | None, instruction: str | None = None) -> list[dict]:
-    prompts = json.loads((HERE / "eval_prompts.json").read_text(encoding="utf-8"))
+def build_cases(
+    level: str,
+    limit: int | None,
+    instruction: str | None = None,
+    prompts_file: Path = HERE / "eval_prompts.json",
+    concise: bool | None = None,
+) -> list[dict]:
+    """`concise` adds the concise line (in the prompt's language unless `instruction`)."""
+    if concise is None:
+        concise = instruction is not None
+    prompts = json.loads(Path(prompts_file).read_text(encoding="utf-8"))
     prompts = prompts[:limit] if limit else prompts
     cases = []
     for prompt in prompts:
         compressed = compress(prompt, level).text
-        if instruction:
+        if concise:
             compressed, _ = add_concise_instruction(compressed, instruction)
         cases.append(
             {
@@ -282,12 +291,19 @@ def main() -> None:
     parser.add_argument(
         "--concise", action="store_true", help="Also add the concise-answer instruction."
     )
-    parser.add_argument("--instruction", default=CONCISE_INSTRUCTION, help=argparse.SUPPRESS)
+    parser.add_argument("--instruction", default=None, help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--prompts",
+        default=str(HERE / "eval_prompts.json"),
+        help="JSON list of prompts (e.g. scripts/eval_prompts_ms.json for Bahasa Melayu).",
+    )
     parser.add_argument("--report", default=str(REPORT), help="Where to write the JSON report.")
     args = parser.parse_args()
     model = args.model or DEFAULT_MODELS[args.provider]
 
-    cases = build_cases(args.level, args.limit, args.instruction if args.concise else None)
+    cases = build_cases(
+        args.level, args.limit, args.instruction, Path(args.prompts), concise=args.concise
+    )
     changed = sum(1 for c in cases if c["compressed"] != c["prompt"])
     before = sum(c["before"] for c in cases)
     after = sum(c["after"] for c in cases)

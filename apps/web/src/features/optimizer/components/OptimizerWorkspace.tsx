@@ -318,7 +318,9 @@ export function OptimizerWorkspace() {
             spellCheck={false}
           />
           <div className="panel-foot">
-            <span>Code blocks and `inline code` are never changed.</span>
+            <span>
+              English & Bahasa Melayu. Code and `inline code` are never changed.
+            </span>
             <span className="button-group">
               <button
                 type="button"
