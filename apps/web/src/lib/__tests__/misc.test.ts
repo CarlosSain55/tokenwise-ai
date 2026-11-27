@@ -81,3 +81,28 @@ describe("isHistoryRecord", () => {
     );
   });
 });
+
+describe("randomId", () => {
+  it("returns UUID-shaped ids even without crypto.randomUUID (insecure http pages)", async () => {
+    const { randomId } = await import("../id");
+    const original = globalThis.crypto.randomUUID;
+    Object.defineProperty(globalThis.crypto, "randomUUID", {
+      value: undefined,
+      configurable: true,
+    });
+    try {
+      const ids = new Set(Array.from({ length: 200 }, () => randomId()));
+      expect(ids.size).toBe(200);
+      for (const id of ids) {
+        expect(id).toMatch(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+        );
+      }
+    } finally {
+      Object.defineProperty(globalThis.crypto, "randomUUID", {
+        value: original,
+        configurable: true,
+      });
+    }
+  });
+});

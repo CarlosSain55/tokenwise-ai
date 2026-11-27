@@ -31,6 +31,14 @@ class Settings(BaseSettings):
     claude_requires_login: bool = True
 
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    # Also allow the website on this machine or the local network (any port):
+    # localhost, 127.0.0.1 and private addresses (192.168.x.x, 10.x.x.x, 172.16-31.x.x).
+    # The API uses no cookies, so this only lets local pages call it. Set to "" when
+    # hosting publicly and list exact origins in CORS_ORIGINS instead.
+    cors_origin_regex: str = (
+        r"^http://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+        r"|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d{1,5})?$"
+    )
 
     # --- Abuse protection for CPU-heavy analysis endpoints ---
     rate_limit_requests: int = Field(default=30, ge=1)  # guests, per IP

@@ -17,6 +17,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ModelOptions, RemoteCountingNote } from "@/components/ui/ModelOptions";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useHydrated } from "@/hooks/useHydrated";
+import { NotReadyHint } from "@/components/ui/NotReadyHint";
 import { ApiError, postJson } from "@/lib/api";
 import { applyDiff, diffWords } from "@/lib/diff";
 import { formatNumber } from "@/lib/format";
@@ -474,6 +475,7 @@ export function OptimizerWorkspace() {
         </span>
       </div>
 
+      <NotReadyHint ready={ready} />
       {tooLong && (
         <div className="error-banner" role="alert">
           <Info size={18} />

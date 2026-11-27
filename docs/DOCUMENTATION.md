@@ -706,6 +706,7 @@ Every setting is an environment variable. Real environment variables override `.
 | `RATE_LIMIT_USER_REQUESTS` | `120` | Per-account limit for signed-in users (guests use `RATE_LIMIT_REQUESTS`) |
 | `RECORD_METRICS` | `true` | Store anonymous token counts per run |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed website origins |
+| `CORS_ORIGIN_REGEX` | localhost, 127.0.0.1 and private network addresses, any port | Lets the site work when opened via its network address (e.g. `192.168.56.1:3000`). Set it empty for public hosting. |
 | `ANTHROPIC_API_KEY` | *(empty)* | Enables Claude models (needs `claude` extra) |
 | `SEMANTIC_RANKING` | `true` | Use embeddings when the `semantic` extra is installed |
 | `SEMANTIC_MODEL` | `BAAI/bge-small-en-v1.5` | Any fastembed-supported model |
@@ -948,6 +949,7 @@ include the router in `app/api/router.py`. Keep algorithms in `engine/`.
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| Button stays on **Loading…** / nothing happens | The page was opened via an address the dev server did not trust, or is still loading on a busy PC | Fixed for localhost, 127.0.0.1 and private network addresses; otherwise open http://localhost:3000. A hint appears after a few seconds. |
 | "Could not reach the TokenWise API" | API not running, wrong URL, or CORS | Start terminal 1; check `NEXT_PUBLIC_API_URL`; add the site origin to `CORS_ORIGINS` |
 | Optimizer returns the original text | Nothing safe to remove at this level, or edits did not reduce tokens | Read **What changed** and the warnings; try **Aggressive**; review the similar-line hints |
 | Claude models greyed out ("needs API key") | No key, or `anthropic` not installed | `pip install -e ".[claude]"`, set `ANTHROPIC_API_KEY`, restart |

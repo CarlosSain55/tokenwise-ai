@@ -1,3 +1,4 @@
+import os from "node:os";
 import { expect, test } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
@@ -118,6 +119,31 @@ test("works when opened as 127.0.0.1 instead of localhost", async ({
   await expect(
     page.getByRole("region", { name: "Optimization results" }),
   ).toBeVisible();
+});
+
+test("works via the computer's network address (plain http)", async ({
+  page,
+}) => {
+  // Regression: on http://192.168.x.x the dev server blocked its scripts, and
+  // browser APIs limited to secure pages (crypto.randomUUID, clipboard) were missing.
+  const lan = Object.values(os.networkInterfaces())
+    .flat()
+    .find(
+      (net) =>
+        net?.family === "IPv4" &&
+        !net.internal &&
+        /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))/.test(net.address),
+    )?.address;
+  test.skip(!lan, "No private network address on this machine");
+
+  await page.goto(`http://${lan}:3100/optimizer`);
+  await page.getByRole("button", { name: analyze }).click();
+  await expect(
+    page.getByRole("region", { name: "Optimization results" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Copy optimized prompt" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  await expect(page.locator(".error-banner")).toHaveCount(0);
 });
 
 test("optimizer validates empty and too-long input", async ({ page }) => {

@@ -2,6 +2,7 @@
  * Browser-local run history (localStorage) for guests. The API never stores prompts
  * for guests. Token counts are always saved; prompt text only when the user opts in.
  */
+import { randomId } from "@/lib/id";
 import type { OptimizationResult } from "../optimizer/types";
 import type { HistoryRecord } from "./types";
 
@@ -61,7 +62,7 @@ export function loadHistory(): HistoryRecord[] {
 export function toRecord(
   result: OptimizationResult,
   savePromptText: boolean,
-  id: string = crypto.randomUUID(),
+  id: string = randomId(),
 ): HistoryRecord {
   return {
     id,

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { useHydrated } from "@/hooks/useHydrated";
+import { NotReadyHint } from "@/components/ui/NotReadyHint";
 import { FileUp, Layers3, RefreshCw, Scissors } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ModelOptions, RemoteCountingNote } from "@/components/ui/ModelOptions";
@@ -355,6 +356,7 @@ export function ContextWorkspace() {
             : "Select relevant context"}
         </button>
 
+        <NotReadyHint ready={ready} />
         {error && (
           <p role="alert" className="error-banner">
             {error.message}{" "}

@@ -624,3 +624,30 @@ html[data-theme="dark"] .import-banner {
 .concise-toggle input {
   margin-top: 2px;
 }
+
+/* ---------- Page-not-ready hint (fades in only if loading takes long) ---------- */
+.not-ready-hint {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  border: 1px solid #f5d48a;
+  background: #fff8e6;
+  color: #6b4e00;
+  opacity: 0;
+  animation: not-ready-appear 0.3s ease-out 6s forwards;
+}
+.not-ready-hint a {
+  font-weight: 700;
+  text-decoration: underline;
+}
+@keyframes not-ready-appear {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .not-ready-hint {
+    animation-duration: 0.01ms;
+  }
+}
