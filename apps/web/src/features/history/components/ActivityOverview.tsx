@@ -115,9 +115,6 @@ export function ActivityOverview() {
           <Link href="/history">
             View history <ArrowUpRight size={14} />
           </Link>
-          <Link href="/context">
-            Select context <ArrowUpRight size={14} />
-          </Link>
         </section>
       </div>
       <ServerStats />

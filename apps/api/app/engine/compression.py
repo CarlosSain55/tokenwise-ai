@@ -30,13 +30,8 @@ RULE_DESCRIPTIONS = {
     "adjacent_duplicate_lines": "Removed a line repeated immediately after itself",
     "repeated_lines": "Removed a line that already appeared earlier",
     "repeated_sentences": "Removed a sentence that already appeared earlier",
-    "filler_phrases": (
-        "Removed politeness/filler phrases (e.g. 'please', 'I would like you to', 'sila', "
-        "'terima kasih')"
-    ),
-    "wordy_phrases": (
-        "Shortened wordy phrases (e.g. 'in order to' -> 'to', 'dalam usaha untuk' -> 'untuk')"
-    ),
+    "filler_phrases": "Removed politeness/filler phrases (e.g. 'please', 'I would like you to')",
+    "wordy_phrases": "Shortened wordy phrases (e.g. 'in order to' -> 'to')",
     "near_duplicate_lines": "Removed a line whose words are all contained in an earlier line",
     "markdown_emphasis": "Removed **bold** / __emphasis__ markers",
 }
@@ -55,7 +50,7 @@ _FENCE = re.compile(r"^\s*(```|~~~)")
 _CODE_HINT = re.compile(r"[{};]\s*$|=>|</?\w+[^>]*>|^\s*(def|class|function|import|return)\b")
 
 
-def _split_segments(text: str) -> list[tuple[bool, list[str]]]:
+def split_segments(text: str) -> list[tuple[bool, list[str]]]:
     """Split into (is_code, lines) runs; fenced blocks are code."""
     segments: list[tuple[bool, list[str]]] = []
     current: list[str] = []
@@ -77,7 +72,7 @@ def _split_segments(text: str) -> list[tuple[bool, list[str]]]:
     return segments
 
 
-def _is_code_line(line: str) -> bool:
+def is_code_line(line: str) -> bool:
     return line.startswith(("    ", "\t")) or bool(_CODE_HINT.search(line))
 
 
@@ -99,7 +94,7 @@ def _whitespace(lines: list[str], result: CompressionResult) -> list[str]:
     blank_run = 0
     for line in lines:
         new = line.rstrip()
-        if new and not _is_code_line(new):
+        if new and not is_code_line(new):
             indent = len(new) - len(new.lstrip(" "))
             new = new[:indent] + _edit_prose(
                 new[indent:], lambda part: re.sub(r"[ \t]{2,}", " ", part)
@@ -132,7 +127,7 @@ def _repeated_lines(lines: list[str], seen: set[str], result: CompressionResult)
     out: list[str] = []
     for line in lines:
         key = _normalized(line)
-        if key and len(tokenize(line)) >= MIN_DEDUP_WORDS and not _is_code_line(line):
+        if key and len(tokenize(line)) >= MIN_DEDUP_WORDS and not is_code_line(line):
             if key in seen:
                 result.changes["repeated_lines"] += 1
                 result.removed_lines += 1
@@ -142,16 +137,16 @@ def _repeated_lines(lines: list[str], seen: set[str], result: CompressionResult)
     return out
 
 
-_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
+SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
 
 
 def _repeated_sentences(lines: list[str], seen: set[str], result: CompressionResult) -> list[str]:
     out: list[str] = []
     for line in lines:
-        if _is_code_line(line) or "`" in line:
+        if is_code_line(line) or "`" in line:
             out.append(line)
             continue
-        sentences = _SENTENCE_SPLIT.split(line)
+        sentences = SENTENCE_SPLIT.split(line)
         kept = []
         for sentence in sentences:
             key = _normalized(sentence)
@@ -172,7 +167,7 @@ def _repeated_sentences(lines: list[str], seen: set[str], result: CompressionRes
 # Politeness and hedging that carry no instruction. Matched case-insensitively at
 # word boundaries; the next word is re-capitalized when a sentence start is removed.
 _FILLERS = [
-    r"^(?:hello|hi|hey|hai|helo|salam|assalamualaikum)(?: there| semua)?[!,.]",
+    r"^(?:hello|hi|hey)(?: there)?[!,.]",
     r"i would (?:really )?appreciate it if you could",
     r"it would be (?:great|helpful|nice) if you could",
     r"i (?:would like|want|need) you to",
@@ -183,15 +178,6 @@ _FILLERS = [
     r"feel free to",
     r"thank you(?: (?:so|very) much)?(?: in advance)?[.!]?",
     r"thanks(?: in advance)?[.!]?",
-    # Bahasa Melayu. "kalau boleh" (if possible) is kept: removing it would turn an
-    # optional request into a requirement. "minta" is kept: often content (minta maaf).
-    r"sila",
-    r"saya (?:nak|mahu|ingin|hendak) (?:anda|awak|kamu|korang) (?:untuk )?",
-    r"saya harap (?:anda|awak|kamu) (?:boleh|dapat) ",
-    (
-        r"terima kasih(?: (?:banyak|banyak-banyak|sangat))?(?: (?:ya|ye))?"
-        r"(?: (?:terlebih dahulu|awal-awal))?[.!]?"
-    ),
 ]
 _FILLER_RE = re.compile(r"\b(?:" + "|".join(_FILLERS) + r")\s*", re.IGNORECASE)
 # Only at a sentence start: "Could you explain X?" -> "Explain X?", but never
@@ -199,12 +185,6 @@ _FILLER_RE = re.compile(r"\b(?:" + "|".join(_FILLERS) + r")\s*", re.IGNORECASE)
 _LEADING_ASK_RE = re.compile(
     r"(^|[.!?]\s+)(?:"
     r"(?:could|can|would|will) you (?:please |kindly )?"
-    # Malay: "Boleh anda/awak...", "Boleh tak awak tolong...", "Tolong...", "Mohon...".
-    # A bare "Boleh ...?" is kept: it may mean "Can I ...?".
-    r"|boleh(?:kah)? (?:tak |tidak )?(?:anda|awak|kamu|korang) (?:tolong )?"
-    r"|boleh (?:tak )?tolong "
-    r"|tolong "
-    r"|mohon "
     r")(?=\w)",
     re.IGNORECASE,
 )
@@ -238,25 +218,6 @@ _WORDY = {
     "subsequent to": "after",
     "each and every": "every",
     "first and foremost": "first",
-    # Bahasa Melayu
-    "dalam usaha untuk": "untuk",
-    "bagi tujuan untuk": "untuk",
-    "bagi tujuan": "untuk",
-    "disebabkan oleh fakta bahawa": "kerana",
-    "oleh kerana": "kerana",
-    "pada masa ini": "kini",
-    "pada masa sekarang": "kini",
-    "sekiranya": "jika",
-    "seandainya": "jika",
-    "adalah penting untuk diambil perhatian bahawa": "nota:",
-    "ambil perhatian bahawa": "nota:",
-    "pastikan bahawa": "pastikan",
-    "dan juga": "dan",
-    "serta juga": "serta",
-    "sebelum daripada": "sebelum",
-    "selepas daripada": "selepas",
-    "mampu untuk": "mampu",
-    "dengan secepat mungkin": "secepat mungkin",
 }
 _WORDY_RE = re.compile(
     r"\b(" + "|".join(re.escape(k) for k in sorted(_WORDY, key=len, reverse=True)) + r")\b",
@@ -308,7 +269,7 @@ def _phrases(lines: list[str], result: CompressionResult) -> list[str]:
 
     out: list[str] = []
     for line in lines:
-        if not line.strip() or _is_code_line(line):
+        if not line.strip() or is_code_line(line):
             out.append(line)
             continue
         indent = line[: len(line) - len(line.lstrip())]
@@ -330,7 +291,7 @@ def _near_duplicates(lines: list[str], result: CompressionResult) -> list[str]:
     previous: list[str] = []
     for line in lines:
         words = set(tokenize(line))
-        if len(words) >= MIN_DEDUP_WORDS and not _is_code_line(line):
+        if len(words) >= MIN_DEDUP_WORDS and not is_code_line(line):
             for earlier in previous:
                 if (
                     words <= set(tokenize(earlier))
@@ -357,7 +318,7 @@ def _markdown_emphasis(lines: list[str], result: CompressionResult) -> list[str]
         result.changes["markdown_emphasis"] += count
         return new
 
-    return [line if _is_code_line(line) else _edit_prose(line, strip) for line in lines]
+    return [line if is_code_line(line) else _edit_prose(line, strip) for line in lines]
 
 
 # --------------------------------------------------------------------------- pipeline
@@ -373,7 +334,7 @@ def compress(text: str, level: Level = "balanced") -> CompressionResult:
     seen_sentences: set[str] = set()
     output: list[str] = []
 
-    for is_code, lines in _split_segments(text.replace("\r\n", "\n")):
+    for is_code, lines in split_segments(text.replace("\r\n", "\n")):
         if is_code:
             output.extend(lines)
             continue

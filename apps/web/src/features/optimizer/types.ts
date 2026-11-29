@@ -25,14 +25,44 @@ export interface OptimizationResult {
   removed_lines: number;
   model: string;
   level: CompressionLevel;
-  /** Detected prompt language. */
-  language: "en" | "ms";
   strategy: string;
   changes: AppliedChange[];
   concise_instruction_added: boolean;
   concise_instruction_tokens: number;
   warnings: string[];
   similarity_matches: SimilarityFinding[];
+  /** BM25 relevance of each sentence to the instruction; null when < 2 sentences. */
+  relevance?: RelevanceAnalysis | null;
+}
+
+export type SentenceRole =
+  | "instruction"
+  | "constraint"
+  | "related"
+  | "low_relevance";
+
+export interface SentenceRelevance {
+  /** 1-based line in the optimized text. */
+  line: number;
+  text: string;
+  role: SentenceRole;
+  reason:
+    | "instruction"
+    | "constraint"
+    | "shared_words"
+    | "similar_meaning"
+    | "continues_topic"
+    | "none";
+  bm25_score: number;
+  semantic_score: number | null;
+}
+
+/** Which sentences serve the main instruction. Nothing is removed automatically. */
+export interface RelevanceAnalysis {
+  instruction: string;
+  method: "lexical" | "hybrid";
+  sentences: SentenceRelevance[];
+  low_relevance_count: number;
 }
 
 /** Potential redundancy detected without removing content (1-based lines). */

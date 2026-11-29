@@ -3,12 +3,15 @@
 **Version 0.3.0** · Less noise. More signal.
 
 TokenWise measures and reduces the number of tokens in prompts sent to large language
-models (LLMs). It has two tools:
+models (LLMs). It has one tool, the **Prompt Optimizer**, built on five techniques:
 
-- **Prompt Optimizer**: compresses a prompt (filler, repeats, wordiness) and reports
-  exactly how many tokens were saved. Code is never modified.
-- **Context Selection**: given a question and many blocks of reference text, picks the
-  most relevant blocks that fit a token budget, always keeping blocks marked as mandatory.
+- **Rule-based deduplication**: removes repeated lines/sentences, filler and wordy phrases.
+- **Jaccard similarity**: finds near-duplicate lines (removed only at Aggressive level).
+- **Sentence-embedding cosine similarity**: finds lines with the same meaning (hints only).
+- **BM25**: scores every sentence against the prompt's main instruction and flags
+  sentences that look off-topic (hints only).
+- **Constraint validation**: tokens must go down, code is never modified, instructions
+  and rules ("Do not…", "at most 100 words") are protected, opposite meanings are never merged.
 
 It runs locally and needs no API keys for its core features. Guests can use everything
 except Claude models; signing in with Google or GitHub adds history on every device,
@@ -156,29 +159,21 @@ Ensure the function is efficient. Use type hints.
 To test it, write a few unit tests and a short explanation.
 ```
 
-### 2.2 Context Selection (`/context`)
+### 2.2 Relevance panel (BM25)
 
-1. Enter the **User query** (the question you will ask the LLM).
-2. Paste **Context blocks**, separated by a line containing only `---`, or paste a whole
-   document and click **Split automatically** (paragraphs, headings kept with their
-   text, about 800 characters per block), or **Upload file** (.txt, .md, .csv, .json,
-   .log, .html, .xml, .yaml, up to 2 MB; read in your browser).
-3. Optionally tick blocks under **Mandatory context protection**; these are always kept.
-4. Set the **Token budget** (maximum tokens for the selected context, 1–8192).
-5. Choose **Model** and **Relevance ranking**:
-   - **Auto**: meaning + words if the server has the `semantic` extra, otherwise words.
-   - **Shared words only (BM25)**.
-   - **Meaning + words** (hybrid).
-6. Click **Select relevant context**.
+Under the results, **Sentences vs. the main instruction** shows how each sentence of the
+optimized prompt relates to what you asked for:
 
-Results:
+- **Main instruction**: questions, imperatives ("Write…", "Explain…") and requests
+  ("I want you to…", "Could you…"). If none is found, the first sentence is used.
+- **Protected**: the instructions plus rule sentences (*must, always, never, only, do not,
+  at most…*). They are never flagged.
+- **Related**: shares content words with the instruction (BM25 > 0), is similar in meaning
+  (embeddings, when installed), or continues the sentence before it in the same paragraph.
+- **To review**: none of the above, for example "By the way, my cat is called Milo".
 
-| Panel | Content |
-|---|---|
-| Context Savings | Tokens of all blocks vs. selected blocks |
-| Quality Diagnostics | Query-term coverage, missing terms, relevant blocks that were excluded |
-| Selected & Excluded Blocks | Each block with its word score and (hybrid) meaning score |
-| Final Optimized Prompt | `USER QUERY + RELEVANT CONTEXT`, ready to copy, with its token count |
+Nothing is removed automatically. Delete a flagged sentence yourself if the answer does
+not need it.
 
 ### 2.3 Overview (`/dashboard`) and History (`/history`), admins only
 
@@ -216,7 +211,7 @@ applied before the page paints. Without a saved choice, the OS setting is used.
 
 ```
 ┌──────────────────────────── Browser ────────────────────────────┐
-│  Next.js pages: /  /dashboard  /optimizer  /context  /history   │
+│  Next.js pages: /  /dashboard  /optimizer  /history             │
 │      │ fetch JSON                         ▲ localStorage        │
 │      │                                    │ (history, theme)    │
 └──────┼────────────────────────────────────┴─────────────────────┘
@@ -227,13 +222,12 @@ applied before the page paints. Without a saved choice, the OS setting is used.
 │                                                                 │
 │  api/router.py (/api/v1)                                        │
 │   ├─ /health  /models  /stats  /tokens/count  /me  /me/history                                   │
-│   ├─ features/optimization   router → service → schemas         │
-│   └─ features/context        router → service → schemas         │
+│   └─ features/optimization   router → service → schemas         │
 │                     │                         │                 │
 │                     ▼                         ▼                 │
 │  engine/  (pure algorithms)          db/  (anonymous metrics)   │
-│   compression, tokenizer, bm25,       analysis_runs table       │
-│   ranking, token_budget, quality…                               │
+│   compression, jaccard, semantic,     analysis_runs table       │
+│   bm25, relevance, tokenizer…                                   │
 └───────┬───────────────────────┬─────────────────────────────────┘
         │ optional              │ optional
         ▼                       ▼
@@ -303,8 +297,7 @@ tokenwise-ai/
     │   │   │   └── routes/             health.py, models.py, stats.py
     │   │   ├── features/
     │   │   │   ├── validation.py       shared model-id validation
-    │   │   │   ├── optimization/       router.py, service.py, schemas.py
-    │   │   │   └── context/            router.py, service.py, schemas.py
+    │   │   │   └── optimization/       router.py, service.py, schemas.py
     │   │   ├── engine/
     │   │   │   ├── models.py           model registry (single source of truth)
     │   │   │   ├── tokenizer.py        count_tokens(), count_many(), percentage()
@@ -315,10 +308,8 @@ tokenwise-ai/
     │   │   │   ├── jaccard.py          line similarity
     │   │   │   ├── semantic.py         optional embeddings (fastembed)
     │   │   │   ├── bm25.py             BM25 ranking
-    │   │   │   ├── ranking.py          lexical or hybrid ranking
-    │   │   │   ├── token_budget.py     budgeted selection
-    │   │   │   ├── composer.py         final prompt format
-    │   │   │   └── quality.py          coverage diagnostics
+    │   │   │   ├── relevance.py        sentence relevance to the instruction
+    │   │   │   └── brevity.py          opt-in concise-answer line
     │   │   ├── middleware/
     │   │   │   ├── rate_limit.py       memory / Redis stores
     │   │   │   └── request_size.py     body size cap
@@ -326,18 +317,17 @@ tokenwise-ai/
     │   │       ├── base.py, session.py engine and sessions
     │   │       ├── models.py           AnalysisRun table
     │   │       └── metrics.py          record_run(), aggregate_stats()
-    │   ├── tests/              pytest suite (127 tests)
-    │   └── scripts/benchmark_haco.py   reproducible benchmark → reports/
+    │   ├── tests/              pytest suite
+    │   └── scripts/evaluate_quality.py LLM-judged compression evaluation
     └── web/                    ── FRONTEND (TypeScript) ──
         └── src/
             ├── app/                    routes only
             │   ├── layout.tsx          <html>, metadata, theme script
             │   ├── globals.css         imports styles in order
             │   ├── (marketing)/page.tsx            /
-            │   └── (dashboard)/{dashboard,optimizer,context,history}/page.tsx
+            │   └── (dashboard)/{dashboard,optimizer,history}/page.tsx
             ├── features/
-            │   ├── optimizer/  components/ (Workspace, Results, Changes, Similarity), api.ts, types.ts
-            │   ├── context/    components/ (Workspace, Savings, Quality, Blocks, FinalPrompt), api.ts, types.ts
+            │   ├── optimizer/  components/ (Workspace, Results, Changes, Relevance, Similarity), api.ts, types.ts
             │   ├── history/    components/ (ActivityOverview, HistoryTable, ServerStats), storage.ts, useHistory.ts, types.ts
             │   └── landing/    components/LandingPage.tsx
             ├── components/
@@ -403,27 +393,6 @@ smaller**, return the original unchanged and report no changes.
 (it can mean "only"), "literally" or "actually", or removing a question like
 "What would you recommend?".
 
-### 5.2a Bahasa Melayu
-
-Compression applies the Malay and English rules together, so mixed prompts work.
-
-| Removed (filler) | Kept on purpose |
-|---|---|
-| Greetings at line start (*Hai, Assalamualaikum*), *sila*, *Saya nak/mahu awak…*, *Saya harap anda boleh…*, *Terima kasih (banyak) (terlebih dahulu)*; at a sentence start: *Tolong…*, *Mohon…*, *Boleh (tak) anda/awak (tolong)…* | *Kalau boleh* (makes a request optional), a bare *Boleh…?* (may mean "Can **I**…?"), *minta* (often content: *minta maaf*) |
-
-Wordy phrases: *dalam usaha untuk → untuk*, *bagi tujuan → untuk*, *sekiranya →
-jika*, *pada masa ini → kini*, *pastikan bahawa → pastikan*, *dan juga → dan*,
-*sebelum daripada → sebelum*, and more.
-
-**Other parts of the system:**
-
-| Part | Malay behaviour |
-|---|---|
-| Negation (protects opposite instructions) | *tidak, tak, jangan, bukan, tanpa, kecuali, elak(kan), usah, belum, tiada* |
-| Concise line | **"Jawab dengan ringkas."** for Malay prompts ("Be concise." for English). Skipped when the prompt already sets a length or format: *ringkaskan, secara terperinci, dalam tiga ayat, tidak lebih daripada 5 perkara, jawab ya atau tidak* |
-| Language detection (`text.detect_language`) | Counts Malay vs. English function words; the API reports `language: "en" \| "ms"` |
-| Context ranking | Malay stopwords plus light stemming: one prefix (*meN-, peN-, ber-, ter-, di-, per-, ke-…-an*, with *meny-→s, mem-→p, men-→t*), then a particle (*-nya, -lah, -kah*), then *-kan/-an/-i*. So *menggunakan / penggunaan → guna*, *berjalan / perjalanan → jalan*, *belajar / pelajaran → ajar* |
-
 ### 5.3 Jaccard similarity (`engine/jaccard.py`)
 
 ```
@@ -442,7 +411,6 @@ J(A, B) = |words(A) ∩ words(B)| / |words(A) ∪ words(B)|
 | `tokenize` | Lowercase word list (used by Jaccard) |
 | `relevance_terms` | Tokenize → remove ~100 stopwords (articles, pronouns, auxiliaries and instruction verbs such as *explain, describe, write*) → light stemming |
 | `stem` | Conservative suffix stripping: *libraries → library*, *functions → function*, *loops → loop*; words ≤ 3 letters and words ending in *-ss/-us/-is* are kept |
-| `surface_forms` | Maps stems back to the user's original words for display |
 | `negation_mismatch` | True when exactly one of two texts contains *not, no, never, don't, without, except, avoid, nor* |
 
 ### 5.5 Embeddings (`engine/semantic.py`, optional)
@@ -468,7 +436,8 @@ lexical methods automatically.
 
 ### 5.6 BM25 ranking (`engine/bm25.py`)
 
-Okapi BM25, the classic search-engine relevance formula, over `relevance_terms`:
+Okapi BM25, the classic search-engine relevance formula, over `relevance_terms`. Here the
+**query** is the prompt's main instruction and each **document** is one other sentence:
 
 ```
 score(D, Q) = Σ_{t ∈ Q}  IDF(t) · tf(t,D)·(k1 + 1) / ( tf(t,D) + k1·(1 − b + b·|D|/avgdl) )
@@ -479,76 +448,42 @@ k1 = 1.5    b = 0.75
 
 | Symbol | Meaning |
 |---|---|
-| `tf(t,D)` | How often term *t* appears in block *D* |
-| `df(t)` | How many blocks contain *t* |
-| `N` | Number of blocks (max 500) |
-| `|D|`, `avgdl` | Block length and average block length (in terms) |
+| `tf(t,D)` | How often term *t* appears in sentence *D* |
+| `df(t)` | How many sentences contain *t* |
+| `N` | Number of sentences (max 500) |
+| `|D|`, `avgdl` | Sentence length and average sentence length (in terms) |
 
-- **Relevance:** a block is relevant when its score is > 0.
+- **Relevance:** a sentence shares words with the instruction when its score is > 0.
 - **Ordering:** by score, highest first; ties keep the original order.
 
-### 5.7 Hybrid ranking (`engine/ranking.py`)
+### 5.7 Sentence relevance and constraint protection (`engine/relevance.py`)
 
-When embeddings are available and ranking is `auto` or `hybrid`:
+Runs on the **optimized** text after compression. Advisory only: nothing is removed.
 
-```
-lexical  = BM25 / max(BM25 across blocks)
-semantic = max(0, (cosine − 0.5) / 0.5)
-score    = 0.5 · lexical + 0.5 · semantic
-relevant = BM25 > 0  OR  cosine ≥ SEMANTIC_RELEVANCE_THRESHOLD (default 0.62)
-```
+1. **Split** prose into sentences with their line and paragraph. Code blocks, inline code
+   and code-like lines are skipped. Fragments under two words are ignored.
+2. **Instruction**: every sentence that ends with `?`, starts with an imperative verb
+   (*write, explain, summarize, fix…*, after an optional label such as `Question:`), or
+   contains a request (*could you, I want, help me…*). None found → the first sentence. All instructions form the BM25 query.
+3. **Constraint**: a sentence containing a negation (5.4) or a rule word (*must, should,
+   always, never, only, avoid, ensure, limit, maximum, words, format…*) or *at most / at
+   least / no more than*. Protected, never scored.
+4. **Score** the other sentences: BM25 (5.6) and, when embeddings are available, cosine
+   similarity to the instruction (5.5).
+5. **Role**:
 
-The response field `ranking_method` reports what was actually used (`lexical` or `hybrid`).
-Requesting `hybrid` on a server without embeddings returns HTTP 422.
-
-### 5.8 Budgeted selection (`engine/token_budget.py`)
-
-A greedy knapsack with mandatory items:
-
-1. Validate mandatory indices (unique, in range).
-2. Count the mandatory blocks joined with `\n\n`. If they exceed the budget, return
-   `budget_insufficient` (the API turns this into **HTTP 409**).
-3. Rank all blocks (5.6 / 5.7).
-4. **Candidates:** relevant blocks, in rank order, excluding mandatory blocks and exact
-   duplicates of text already kept.
-5. Add candidates while the budget holds:
-   - **Local tokenizers (GPT):** after each addition, recount the *exact* combined text
-     (in original block order) and keep the block only if it fits.
-   - **Remote tokenizers (Claude):**
-     1. Count each candidate once (8 parallel requests) and plan with
-        `sum(block tokens) + 1 per separator`.
-     2. Verify the plan with one exact count.
-     3. If it is over budget, drop the lowest-ranked optional block and recount.
-6. **Status:**
-   - `selected`: something was chosen.
-   - `no_fit`: relevant blocks exist but none fit.
-   - `no_relevance`: nothing is relevant.
-
-Selected blocks are always output in their **original order**, not rank order.
-
-### 5.9 Prompt composition (`engine/composer.py`)
-
-```text
-USER QUERY:
-{query}
-
-RELEVANT CONTEXT:
-{block}
-
-{block}
-```
-
-The same format is used for the "all blocks" and "selected blocks" versions, so the
-prompt-level savings are a fair comparison.
-
-### 5.10 Quality diagnostics (`engine/quality.py`)
-
-| Output | Definition |
+| Role | Condition |
 |---|---|
-| `query_term_coverage` | % of the query's relevance terms present in the selected text |
-| `missing_query_terms` | Those absent, shown as the user typed them |
-| `relevant_excluded_indices` | Excluded blocks the ranker marked relevant |
-| `review_required` | True if any term is missing, any relevant block was excluded, or nothing was selected |
+| `related` (`shared_words`) | BM25 > 0 |
+| `related` (`similar_meaning`) | cosine ≥ `SEMANTIC_RELEVANCE_THRESHOLD` (default 0.62) |
+| `related` (`continues_topic`) | the previous sentence in the same paragraph is relevant or protected |
+| `low_relevance` | none of the above |
+
+The `continues_topic` rule keeps background material together: in *"Article: Remote work
+grew. Many firms now offer hybrid schedules."* the first sentence shares "article" with
+"Summarize the article", and the second continues it.
+
+The result has `method: "hybrid"` when embeddings were used, otherwise `"lexical"`.
 
 ---
 
@@ -609,43 +544,16 @@ The server's capabilities. The web app builds its model menu from this.
 | `model`, `level`, `strategy` | string | e.g. `haco_compression_balanced` |
 | `changes` | `{rule, description, count}[]` | Rules that fired (see 5.2), plus `concise_instruction` when added |
 | `concise_instruction_added`, `concise_instruction_tokens` | bool, int | Whether the concise line was added and its prompt-token cost |
-| `language` | `en` \| `ms` | Detected prompt language (English or Bahasa Melayu) |
 | `warnings` | string[] | Review reminders and explanations |
 | `similarity_matches` | `{first_line, second_line, score, method, opposite_meaning_risk}[]` | Line numbers refer to `optimized_text`; `method` is `lexical` or `semantic` |
+| `relevance` | `{instruction, method, sentences[], low_relevance_count}` or `null` | BM25 relevance (5.7). Each sentence: `{line, text, role, reason, bm25_score, semantic_score}`; `null` when there are fewer than two sentences |
 
-### 6.4 `POST /context/select`
-
-**Request**
-
-| Field | Type | Default | Rules |
-|---|---|---|---|
-| `query` | string | required | 1–10,000 characters, not blank |
-| `contexts` | string[] | required | 1–500 non-blank blocks, ≤ 100,000 characters total |
-| `token_budget` | int | required | 1–8192 |
-| `model` | string | `gpt-4o-mini` | Available model id |
-| `mandatory_indices` | int[] | `[]` | Unique, 0-based, in range |
-| `ranking` | `auto` \| `lexical` \| `hybrid` | `auto` | |
-
-**Response** (main fields)
-
-| Field | Meaning |
-|---|---|
-| `selection_status` | `selected` \| `no_fit` \| `no_relevance` |
-| `ranking_method` | `lexical` \| `hybrid` (what was actually used) |
-| `original_context_tokens`, `optimized_context_tokens`, `saved_tokens`, `reduction_percentage`, `used_tokens` | Context-only measurements (the budget applies here) |
-| `selected_text` | Selected blocks joined by blank lines |
-| `optimized_prompt` | Final composed prompt (5.9) |
-| `original_prompt_tokens`, `optimized_prompt_tokens`, `prompt_tokens_saved`, `prompt_reduction_percentage` | Full-prompt measurements |
-| `selected_contexts`, `excluded_contexts` | `{index, text, bm25_score, semantic_score, score}[]` |
-| `query_term_coverage`, `missing_query_terms`, `relevant_excluded_indices`, `review_required`, `quality_warnings` | Diagnostics (5.10) |
-| `warnings` | General caveats |
-
-### 6.5 `POST /tokens/count`
+### 6.4 `POST /tokens/count`
 
 `{ "text": "...", "model": "gpt-4o-mini" }` → `{ "model": "gpt-4o-mini", "tokens": 2 }`.
 Used to re-measure a prompt after the user undoes edits. Same limits as the optimizer.
 
-### 6.6 Account (`/me`), requires `Authorization: Bearer <token>`
+### 6.5 Account (`/me`), requires `Authorization: Bearer <token>`
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -660,13 +568,13 @@ issues an HS256 token valid for 10 minutes. It carries `sub` (`github:123`), `em
 `name`, `iss=tokenwise-web` and `aud=tokenwise-api`, and is signed with `API_TOKEN_SECRET`.
 FastAPI verifies the signature, issuer, audience and expiry.
 
-### 6.7 `GET /stats` (admins only)
+### 6.6 `GET /stats` (admins only)
 
 Anonymous aggregates only. Individual runs are never returned. It needs an admin's token:
 without a token it returns 401 `LOGIN_REQUIRED`; for anyone not in `ADMIN_EMAILS` it
 returns 403 `ADMIN_ONLY`.
 
-### 6.7a `GET /health/ready`
+### 6.6a `GET /health/ready`
 
 Runs `SELECT 1` against the database. It returns 200 `{"status":"ok"}`, or 503
 `{"status":"unavailable","database":"unreachable"}`. Render uses it as the health check.
@@ -683,7 +591,7 @@ Runs `SELECT 1` against the database. It returns 200 `{"status":"ok"}`, or 503
 }
 ```
 
-### 6.8 Errors
+### 6.7 Errors
 
 | Status | When | Body |
 |---|---|---|
@@ -691,13 +599,12 @@ Runs `SELECT 1` against the database. It returns 200 `{"status":"ok"}`, or 503
 | 403 | Signed in but not an admin (`/stats`) | `{"detail": {"code": "ADMIN_ONLY", "message"}}` |
 | 500 | Unexpected server error (details only in the server log) | `{"detail": {"code": "INTERNAL_ERROR", "message"}}` |
 | 401 | Not signed in for an account feature or a Claude model, or token expired/invalid | `{"detail": {"code": "LOGIN_REQUIRED" or "INVALID_TOKEN", "message"}}` |
-| 409 | Mandatory blocks exceed the budget | `{"detail": {"code": "MANDATORY_BUDGET_INSUFFICIENT", "message", "token_budget", "mandatory_tokens_required", "mandatory_indices"}}` |
 | 413 | Body larger than `MAX_REQUEST_BYTES` | `{"detail": "Request body too large"}` |
 | 422 | Validation failed (limits, unknown or unavailable model, hybrid unavailable) | FastAPI validation list or `{"detail": "..."}` |
 | 429 | Rate limit exceeded | `{"detail": "Rate limit exceeded. Try again later."}` + `Retry-After` header |
 | 503 | Claude counting failed (network, key, Anthropic rate limit) | `{"detail": {"code": "TOKEN_COUNT_UNAVAILABLE", "message"}}` |
 
-### 6.9 Example with curl
+### 6.8 Example with curl
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v1/optimization/analyze \
@@ -797,7 +704,7 @@ are set; otherwise the app runs in guest-only mode and the Sign in button is hid
 
 | Data | Location | Retention |
 |---|---|---|
-| Prompt text, queries, context | **Not stored** on the server, except history text a signed-in user opted in to save | — |
+| Prompt text | **Not stored** on the server, except history text a signed-in user opted in to save | — |
 | Account (provider id, email, name) | Server DB table `users` | Until deleted |
 | Signed-in history (counts, optional text) | Server DB table `user_runs` | Newest 500 per user; the user can delete any or all |
 | Token counts per run (feature, model, strategy, counts, %) | Server DB table `analysis_runs` | Until deleted; turn off with `RECORD_METRICS=false` |
@@ -817,7 +724,7 @@ are set; otherwise the app runs in guest-only mode and the Sign in button is hid
 | Protection | Implementation |
 |---|---|
 | Body size cap | `RequestSizeLimitMiddleware` reads the body before routing; 413 if too large, including streamed bodies |
-| Rate limiting | `RateLimitMiddleware` on `POST /optimization/analyze` and `POST /context/select`; per IP; memory or Redis; Redis fails open and logs a warning |
+| Rate limiting | `RateLimitMiddleware` on `POST /optimization/analyze` and `POST /tokens/count`; per IP; memory or Redis; Redis fails open and logs a warning |
 | Spoofed IPs | `X-Forwarded-For` is ignored unless `TRUST_PROXY_HEADERS=true` |
 | Input validation | Pydantic: lengths, byte size, NUL characters, index ranges, model availability |
 | CORS | Only `CORS_ORIGINS`; `GET`/`POST` only; `Content-Type` header only; no credentials |
@@ -840,18 +747,18 @@ secrets, a hosted database (not SQLite on serverless) and a reviewed CORS list.
 
 ```powershell
 # Backend (apps/api)
-.\.venv\Scripts\python.exe -m pytest -q          # 236 tests (SQLite)
+.\.venv\Scripts\python.exe -m pytest -q          # 186 tests (SQLite)
+.\.venv\Scripts\python.exe scripts\algorithm_suite.py   # algorithm suite + report (10.1)
 .\.venv\Scripts\python.exe scripts	est_postgres.py -q   # same tests on a real PostgreSQL (pip install -e ".[postgres-tests]")
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format --check app tests
-.\.venv\Scripts\python.exe scripts\benchmark_haco.py
 
 # Frontend (repository root)
 npm run typecheck
 npm run lint
 npm run build
 npm run format:check
-npm run test --workspace @tokenwise/web      # 25 unit tests (Vitest)
+npm run test --workspace @tokenwise/web      # 18 unit tests (Vitest)
 
 # End-to-end (apps/web): starts its own API (port 8100) and website (port 3100)
 npx playwright install chromium              # once
@@ -860,7 +767,7 @@ npm run test:e2e:prod                        # the same against a production bui
 ```
 
 The end-to-end tests run the real API and website in Chromium: optimizer (diff, undo,
-cost), Bahasa Melayu, input limits, context auto-split and upload, admin-only pages
+cost), input limits, the BM25 relevance panel, admin-only pages
 (guests and non-admins get 404; the admin signs in, imports, reuses and deletes history and
 sees the Overview), theme persistence, phone-width layout and, for production builds,
 security headers. **Any
@@ -880,14 +787,61 @@ The Claude, embedding and Redis tests use **fakes**, so no network access is nee
 | Area | Test files |
 |---|---|
 | Compression | `test_compression.py`, `test_optimizer.py`, `test_optimizer_regressions.py`, `test_haco_integration.py` |
-| Token counting and models | `test_tokenizer.py`, `test_token_budget_accuracy.py` |
-| Ranking and selection | `test_bm25.py`, `test_token_budget.py`, `test_mandatory_context.py`, `test_mandatory_api.py`, `test_retention_safety.py`, `test_semantic_and_remote.py` |
-| Quality and prompts | `test_quality.py`, `test_quality_api.py`, `test_prompt_composer.py`, `test_token_savings.py`, `test_context_api.py` |
+| Token counting and models | `test_tokenizer.py` |
+| BM25 and relevance | `test_bm25.py`, `test_relevance.py` |
+| Embeddings | `test_semantic_and_remote.py` |
 | Similarity | `test_jaccard.py` |
 | Security and infrastructure | `test_security_validation.py`, `test_request_size_security.py`, `test_rate_limit_security.py`, `test_cors_security.py`, `test_shared_infra.py` |
 | Sign-in, history, migrations | `test_auth_and_history.py` |
-| Web unit tests | `apps/web/src/lib/__tests__/` (diff property test, chunking, costs, errors, history validation) |
+| Web unit tests | `apps/web/src/lib/__tests__/` (diff property test, costs, errors, history validation) |
+| Algorithm suite | `test_algorithm_suite.py` (runs `scripts/algorithm_cases.json`) |
 | End-to-end | `apps/web/e2e/app.spec.ts` |
+
+
+### 10.1 Algorithm test suite
+
+`scripts/algorithm_suite.py` is an automated test of the five techniques on labelled
+prompts (`scripts/algorithm_cases.json`, 23 cases). Each case runs through the real
+optimizer (`analyze_prompt`) and is checked against its expectations:
+
+| Expectation | Meaning |
+|---|---|
+| `contains` / `not_contains` | Text that must stay in / be removed from the result |
+| `count` | How many times a text may appear (deduplication) |
+| `unchanged` | The prompt must come back as it was |
+| `rules` / `no_rules` | Compression rules that must / must not fire |
+| `min_reduction` | Minimum % of tokens saved |
+| `similar` | A similar-line hint for two lines, by `lexical` (Jaccard) or `semantic` (embeddings), with or without the opposite-meaning flag |
+| `flagged` / `not_flagged` | Sentences BM25 must / must not mark as off-topic |
+| `roles` | A sentence must be detected as `instruction`, `constraint`, … |
+
+Every case also gets the **universal safety checks**: tokens never increase (ignoring
+the opt-in concise line), fenced code blocks come back identical, and the output is
+never empty.
+
+| Technique | Cases | What is tested |
+|---|---|---|
+| Rule-based deduplication | 8 | adjacent / repeated lines and sentences, filler, wordy phrases, whitespace, safe level, structural labels kept |
+| Jaccard similarity | 3 | near-duplicate removal, opposite-meaning guard, hint without removal |
+| Embeddings | 2 | paraphrase found by meaning, opposite meaning flagged (need the `semantic` extra; skipped otherwise) |
+| BM25 relevance | 4 | off-topic flagged, related data kept, topic continuation, question as instruction |
+| Constraint validation | 6 | fenced and inline code untouched, no token increase, negated rules kept, concise line skipped/added |
+
+**Output:** `reports/algorithm_suite.html` (readable report, light and dark),
+`algorithm_suite.md` and `algorithm_suite.json`, including per-technique pass counts,
+token savings and BM25 off-topic **precision and recall** over the labelled sentences.
+The exit code is 1 when any check fails.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\algorithm_suite.py                 # with embeddings if installed
+.\.venv\Scripts\python.exe scripts\algorithm_suite.py --no-semantic   # lexical only
+.\.venv\Scripts\python.exe scripts\algorithm_suite.py --model gpt-4o
+```
+
+`pytest` runs the same cases (`tests/test_algorithm_suite.py`, embeddings off), and CI
+runs the script and uploads the report as the `algorithm-suite-report` artifact.
+The suite was checked by deliberately breaking the negation guard and constraint
+protection: it then fails 5 cases, so it does catch regressions.
 
 ---
 
@@ -985,10 +939,9 @@ include the router in `app/api/router.py`. Keep algorithms in `engine/`.
 | Optimizer returns the original text | Nothing safe to remove at this level, or edits did not reduce tokens | Read **What changed** and the warnings; try **Aggressive**; review the similar-line hints |
 | Claude models greyed out ("needs API key") | No key, or `anthropic` not installed | `pip install -e ".[claude]"`, set `ANTHROPIC_API_KEY`, restart |
 | 503 `TOKEN_COUNT_UNAVAILABLE` | Anthropic unreachable, invalid key, or rate limited | Check the key and network; retry |
-| Hybrid ranking option disabled | `semantic` extra missing or model download failed | `pip install -e ".[semantic]"`; allow the one-time download; check the API logs |
-| First context request is slow | Embedding model loading (~5 s) | Normal, once per server start |
+| Relevance panel shows "BM25" without "+ embeddings" | `semantic` extra missing or model download failed | `pip install -e ".[semantic]"`; allow the one-time download; check the API logs |
+| First request after start is slow | Embedding model loading (~5 s) | Normal, once per server start |
 | 429 Too many requests | Rate limit | Wait for `Retry-After`, or raise `RATE_LIMIT_REQUESTS` |
-| 409 on context selection | Mandatory blocks exceed the budget | Raise the budget or unmark blocks |
 | Signed in but no Overview/History | Email not in `ADMIN_EMAILS` | Add it on the website (pages) and the API (statistics), then restart/redeploy |
 | Port 8000 or 3000 in use | An old process is still running | Close the old terminal or kill the process |
 | Activation script blocked on Windows | Execution policy | Call `.\.venv\Scripts\python.exe` directly, as shown above |
@@ -1006,12 +959,8 @@ include the router in `app/api/router.py`. Keep algorithms in `engine/`.
 
 - **Rule-based compression.** It does not understand the prompt; it removes only
   patterns that are safe by design. Always review the output.
-- **Two languages.** Filler/wordy rules, stopwords, stemming, negation checks and the
-  concise line cover English and Bahasa Melayu (including mixed Malay-English). Other
-  languages get whitespace and duplicate removal only.
-- **Malay stemming is light.** It is rule-based without a dictionary, so a few forms are
-  ambiguous (for example *mem-* before a vowel: *memukul* ← *pukul* but *memakan* ←
-  *makan*).
+- **English only.** Filler/wordy rules, stopwords, stemming, negation checks and the
+  concise line are English. Other languages get whitespace and duplicate removal only.
 - **BM25 needs shared words.** Synonyms with no overlap ("library" vs "dependencies") are
   missed unless hybrid ranking is enabled.
 - **The default embedding model is small.** Very short queries can't be separated reliably
@@ -1038,7 +987,7 @@ include the router in `app/api/router.py`. Keep algorithms in `engine/`.
 | **Token** | The unit an LLM reads and bills by; roughly ¾ of an English word |
 | **Tokenizer / BPE** | Splits text into tokens; Byte-Pair Encoding is the method OpenAI uses |
 | **tiktoken** | OpenAI's open-source tokenizer library |
-| **HACO** | The project's name for its context-optimization pipeline |
+| **HACO** | The project's name for its prompt-optimization engine |
 | **BM25** | Classic search ranking formula based on word frequency and rarity |
 | **IDF** | Inverse document frequency: rare words weigh more |
 | **Jaccard similarity** | Shared words ÷ all words between two texts |
@@ -1047,9 +996,7 @@ include the router in `app/api/router.py`. Keep algorithms in `engine/`.
 | **Hybrid ranking** | BM25 combined with embedding similarity |
 | **Stemming** | Reducing words to a common root ("libraries" → "library") |
 | **Stopwords** | Very common words ignored for relevance ("the", "explain", "please") |
-| **Mandatory block** | Context that must always be kept, regardless of relevance |
-| **Token budget** | Maximum tokens allowed for the selected context |
-| **Greedy knapsack** | Fill a budget by taking the best-ranked items that still fit |
+| **Constraint sentence** | A rule in the prompt ("Do not…", "at most 100 words"); protected from relevance flagging |
 | **Fail open** | If the rate-limit store is down, allow requests instead of blocking everyone |
 
 ---
@@ -1124,25 +1071,13 @@ no regressions. (B's regression: a SQL answer stopped explaining why its `ORDER 
 index-friendly.) Answers even met the original instructions more often. This is still a
 small sample written for the test; add your own prompts for a stronger result.
 
-**Bahasa Melayu** (12 prompts in `scripts/eval_prompts_ms.json`; `qwen2.5:7b` answers,
-judges and verifies; reports `eval_MS_baseline.json` / `eval_MS_concise.json`,
-reproducible with `scripts/run_malay_experiment.ps1`):
-
-| Variant | Prompt tokens | Answer tokens | Total tokens | Pass rate (orig → new) | Regressions |
-|---|---|---|---|---|---|
-| Compression only | −20% | +13%* | +9%* | 100% → 100% | 0 |
-| **+ "Jawab dengan ringkas." (shipped)** | −1% | **−51%** | **−44%** | 91.7% → **100%** | **0** |
-
-\* The answers happened to be a little longer: normal run-to-run variation, not caused
-by the removed filler. As in English, the concise line is what shortens answers.
-
 **How the evaluation avoids false alarms:**
 - **Evidence check:** every failed check gets a second, evidence-based look. A claim
   that the answer *breaks* a rule must quote the offending words, and the claim is
-  dropped if the quote is not actually in the answer (it removed 5 false accusations in
-  the Malay runs). Claims that something is *missing* are kept.
+  dropped if the quote is not actually in the answer. Claims that something is *missing*
+  are kept.
 - **Same treatment for both versions:** a repeat penalty and a length cap stop small
-  models from looping, and answers are asked to use the prompt's language.
+  models from looping.
 - **Opt out:** `--no-verify` turns the evidence check off.
 
 ```powershell

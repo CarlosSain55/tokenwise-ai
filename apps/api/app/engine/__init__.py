@@ -1,12 +1,15 @@
-"""HACO engine: pure, HTTP-independent algorithms shared by every feature.
+"""HACO engine: pure, HTTP-independent prompt-optimization algorithms.
 
 Modules
 -------
-tokenizer      Exact GPT token counting (tiktoken) and the supported-model list.
-deduplication  Conservative adjacent exact-line removal.
-jaccard        Lexical line-similarity detection (advisory only).
-bm25           Query-aware lexical relevance ranking.
-token_budget   Budgeted context selection with mandatory-block protection.
-composer       Deterministic prompt assembly for fair token comparisons.
-quality        Lexical coverage diagnostics for a context selection.
+compression    Rule-based compression pipeline (dedup, filler, near-duplicates); code protected.
+deduplication  Conservative exact-line removal for plain prose.
+jaccard        Lexical line similarity (word-set intersection over union).
+semantic       Optional sentence-embedding cosine similarity (local fastembed model).
+bm25           Okapi BM25 relevance ranking.
+relevance      Sentence relevance to the prompt's instruction (BM25 + embeddings), with
+               instruction/constraint protection. Advisory only.
+brevity        Opt-in concise-answer instruction.
+text           English / Bahasa Melayu tokenization, stopwords, stemming, negation check.
+tokenizer      Exact token counting (tiktoken; Claude via Anthropic's API).
 """

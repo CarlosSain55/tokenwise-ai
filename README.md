@@ -5,11 +5,11 @@
 ## What is included
 
 - **Next.js 16 + TypeScript + Tailwind CSS** website with dark cinematic landing, responsive white dashboard, original SVG logo, subtle motion, and a functional prompt optimizer.
-- **FastAPI** prompt compression (safe / balanced / aggressive, code always protected), exact token counts for OpenAI/Copilot GPT models (tiktoken) and Claude (Anthropic API, optional), and context selection with word- or meaning-based ranking and mandatory blocks.
+- **FastAPI** prompt compression (safe / balanced / aggressive, code always protected), exact token counts for OpenAI/Copilot GPT models (tiktoken) and Claude (Anthropic API, optional). Five techniques: rule-based deduplication, Jaccard similarity, sentence-embedding cosine similarity, BM25 relevance to the main instruction, and constraint validation (tokens must go down; code, instructions and rules are protected).
 - **SQLAlchemy** (SQLite default, MySQL optional) storing anonymous token-count metrics for the dashboard — never prompt text.
 - **Optional sign-in** with Google/GitHub (Auth.js): history on every device, higher limits, Claude models. Guests can use everything else.
-- Interactive diff with per-edit undo, cost per 1,000 requests, document auto-split and file upload.
-- 142 API tests, 22 web unit tests, 9 end-to-end browser tests, and GitHub Actions CI.
+- Interactive diff with per-edit undo, cost per 1,000 requests, and a BM25 relevance panel that flags off-topic sentences.
+- 186 API tests (including a 23-case algorithm suite with an HTML report), 18 web unit tests, 14 end-to-end browser tests, and GitHub Actions CI.
 
 ## Requirements
 
@@ -70,7 +70,13 @@ Backend (from `apps/api`, with the virtual environment active):
 ```powershell
 pytest -q
 ruff check .
+python scripts/algorithm_suite.py   # automated algorithm tests + report
 ```
+
+The algorithm suite runs 23 labelled prompts through the optimizer and checks each of the
+five techniques (deduplication, Jaccard, embeddings, BM25, constraint validation). It writes
+`reports/algorithm_suite.html` / `.md` / `.json` and exits with code 1 if any check fails.
+Add cases in `scripts/algorithm_cases.json`.
 
 ## Design and security notes
 
@@ -84,7 +90,7 @@ ruff check .
 ## Project layout (short)
 
 ```
-apps/api/app/engine/     algorithms (tokenizer, dedup, BM25, budget, quality)
+apps/api/app/engine/     algorithms (compression, Jaccard, embeddings, BM25, relevance, tokenizer)
 apps/api/app/features/   API features: router → service → schemas
 apps/web/src/features/   UI features: components/, api.ts, types.ts
 apps/web/src/components/ shared layout + UI primitives

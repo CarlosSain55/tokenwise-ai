@@ -250,7 +250,7 @@ def build_cases(
     prompts_file: Path = HERE / "eval_prompts.json",
     concise: bool | None = None,
 ) -> list[dict]:
-    """`concise` adds the concise line (in the prompt's language unless `instruction`)."""
+    """`concise` adds the concise line (or `instruction` when given)."""
     if concise is None:
         concise = instruction is not None
     prompts = json.loads(Path(prompts_file).read_text(encoding="utf-8"))
@@ -366,7 +366,7 @@ def main() -> None:
     parser.add_argument(
         "--prompts",
         default=str(HERE / "eval_prompts.json"),
-        help="JSON list of prompts (e.g. scripts/eval_prompts_ms.json for Bahasa Melayu).",
+        help="JSON list of prompts to evaluate.",
     )
     parser.add_argument("--report", default=str(REPORT), help="Where to write the JSON report.")
     parser.add_argument(

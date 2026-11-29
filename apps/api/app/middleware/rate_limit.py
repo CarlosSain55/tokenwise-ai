@@ -18,9 +18,7 @@ from starlette.responses import JSONResponse
 logger = logging.getLogger(__name__)
 
 # Endpoints that perform tokenization and ranking.
-LIMITED_PATHS = frozenset(
-    {"/api/v1/optimization/analyze", "/api/v1/context/select", "/api/v1/tokens/count"}
-)
+LIMITED_PATHS = frozenset({"/api/v1/optimization/analyze", "/api/v1/tokens/count"})
 
 
 class RateLimitStore(Protocol):

@@ -35,6 +35,7 @@ import { LEVEL_DESCRIPTIONS, type OptimizationResult } from "../types";
 import { ChangesPanel } from "./ChangesPanel";
 import { DiffView } from "./DiffView";
 import { OptimizationResults } from "./OptimizationResults";
+import { RelevancePanel } from "./RelevancePanel";
 import { SimilarityPanel } from "./SimilarityPanel";
 
 const MAX_PROMPT_CHARS = 100_000;
@@ -324,7 +325,7 @@ export function OptimizerWorkspace() {
           />
           <div className="panel-foot">
             <span>
-              English & Bahasa Melayu. Code and `inline code` are never changed.
+              English prompts. Code and `inline code` are never changed.
             </span>
             <span className="button-group">
               <button
@@ -511,6 +512,7 @@ export function OptimizerWorkspace() {
         )}
       </AnimatePresence>
       {result && <ChangesPanel result={result} />}
+      {result && <RelevancePanel relevance={result.relevance ?? null} />}
       {result && <SimilarityPanel matches={result.similarity_matches ?? []} />}
 
       <div className="optimizer-note">

@@ -25,7 +25,7 @@ export function LandingPage() {
         <MarketingNavbar />
         <div className="wrap hero-inner">
           <div className="eyebrow">
-            <span className="eyebrow-line" /> INTELLIGENT CONTEXT OPTIMIZATION
+            <span className="eyebrow-line" /> INTELLIGENT PROMPT OPTIMIZATION
           </div>
           <h1>
             Every token
@@ -91,7 +91,7 @@ export function LandingPage() {
               {
                 no: "02",
                 title: "Optimize",
-                text: "Remove safe, exact duplicate lines; preserve required instructions.",
+                text: "Remove duplicates and filler, flag off-topic sentences; keep instructions and rules.",
                 icon: Layers3,
               },
               {

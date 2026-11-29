@@ -18,13 +18,15 @@ def _now() -> datetime:
 
 
 class AnalysisRun(Base):
-    """One optimizer or context-selection request: token counts only."""
+    """One optimizer request: token counts only."""
 
     __tablename__ = "analysis_runs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
-    feature: Mapped[str] = mapped_column(String(20), index=True)  # "optimizer" | "context"
+    feature: Mapped[str] = mapped_column(
+        String(20), index=True
+    )  # "optimizer" ("context" in older rows)
     model: Mapped[str] = mapped_column(String(80))
     strategy: Mapped[str] = mapped_column(String(80))
     original_tokens: Mapped[int] = mapped_column(Integer)

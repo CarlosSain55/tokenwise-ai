@@ -29,11 +29,6 @@ test("capture key screens", async ({ page }) => {
     delete document.documentElement.dataset.theme;
   });
 
-  await page.goto("/context");
-  await page.getByRole("button", { name: /Select relevant context/ }).click();
-  await page.getByRole("region", { name: "Context Savings" }).waitFor();
-  await page.screenshot(shot("context-light"));
-
   await page.goto("/signin");
   await page.screenshot(shot("signin"));
 

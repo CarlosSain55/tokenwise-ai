@@ -1,15 +1,19 @@
 """Prompt optimization use case, kept independent of HTTP and persistence."""
 
+from app.core.config import settings
 from app.engine import semantic
 from app.engine.brevity import add_concise_instruction
 from app.engine.compression import RULE_DESCRIPTIONS, compress
 from app.engine.jaccard import detect_similar_lines
-from app.engine.text import detect_language, negation_mismatch, tokenize
+from app.engine.relevance import analyze_relevance
+from app.engine.text import negation_mismatch, tokenize
 from app.engine.tokenizer import count_tokens, percentage
 from app.features.optimization.schemas import (
     AppliedChange,
     OptimizationRequest,
     OptimizationResponse,
+    RelevanceAnalysis,
+    SentenceRelevance,
     SimilarityFinding,
 )
 
@@ -59,6 +63,29 @@ def _similar_lines(text: str) -> list[SimilarityFinding]:
                             opposite_meaning_risk=negation_mismatch(first_text, second_text),
                         )
     return sorted(findings.values(), key=lambda f: (f.first_line, f.second_line))
+
+
+def _relevance(text: str) -> RelevanceAnalysis | None:
+    """BM25 relevance of each sentence to the instruction (advisory, never removes)."""
+    report = analyze_relevance(text, settings.semantic_relevance_threshold)
+    if report is None:
+        return None
+    return RelevanceAnalysis(
+        instruction=report.instruction,
+        method=report.method,
+        sentences=[
+            SentenceRelevance(
+                line=s.line,
+                text=s.text,
+                role=s.role,
+                reason=s.reason,
+                bm25_score=s.bm25_score,
+                semantic_score=s.semantic_score,
+            )
+            for s in report.sentences
+        ],
+        low_relevance_count=len(report.low_relevance),
+    )
 
 
 def analyze_prompt(request: OptimizationRequest) -> OptimizationResponse:
@@ -134,7 +161,6 @@ def analyze_prompt(request: OptimizationRequest) -> OptimizationResponse:
         removed_lines=removed_lines,
         model=request.model,
         level=request.level,
-        language=detect_language(request.prompt),
         strategy=f"haco_compression_{request.level}" + ("_concise" if instruction_added else ""),
         changes=changes,
         concise_instruction_added=instruction_added,
@@ -142,4 +168,5 @@ def analyze_prompt(request: OptimizationRequest) -> OptimizationResponse:
         warnings=warnings,
         # Line numbers refer to the returned optimized text.
         similarity_matches=_similar_lines(candidate),
+        relevance=_relevance(candidate),
     )

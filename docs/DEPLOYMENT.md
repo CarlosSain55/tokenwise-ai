@@ -80,7 +80,7 @@ It also logs warnings, for example for SQLite or an empty `ADMIN_EMAILS`.
 
 ## 5. Sign-in (needed for the admin pages)
 
-Without sign-in everyone is a guest: the optimizer and context tools work, but nobody can
+Without sign-in everyone is a guest: the optimizer works, but nobody can
 open **Overview** or **History**. To use them, set up at least one provider:
 
 - **GitHub:** Settings → Developer settings → OAuth Apps → New.
@@ -96,7 +96,7 @@ Put the IDs and secrets into Vercel and redeploy.
 
 | Page / endpoint | Guests and normal users | Admins (`ADMIN_EMAILS`) |
 |---|---|---|
-| Home, Prompt Optimizer, Context Selection | ✓ | ✓ |
+| Home, Prompt Optimizer | ✓ | ✓ |
 | Overview (`/dashboard`), History (`/history`) | "Page not found" (404); hidden from the menu | ✓ |
 | API `GET /api/v1/stats` | 401 / 403 | ✓ |
 

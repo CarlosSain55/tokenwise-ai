@@ -5,6 +5,7 @@
   --workspace-muted: #4d5c6b;
   --workspace-border: #d5dce4;
   --workspace-accent: #a83914;
+  --workspace-warn: #b45309;
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-theme]) .app-shell {
@@ -14,6 +15,7 @@
     --workspace-muted: #b9c9d8;
     --workspace-border: #485b6e;
     --workspace-accent: #ffb395;
+    --workspace-warn: #fbbf24;
     color-scheme: dark;
   }
 }
@@ -24,6 +26,7 @@ html[data-theme="dark"] .app-shell {
   --workspace-muted: #b9c9d8;
   --workspace-border: #485b6e;
   --workspace-accent: #ffb395;
+  --workspace-warn: #fbbf24;
   color-scheme: dark;
 }
 .app-shell .workspace-main {

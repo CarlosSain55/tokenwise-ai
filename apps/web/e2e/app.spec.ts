@@ -88,27 +88,6 @@ test("concise-answer line is added, visible, optional and remembered", async ({
   await toggle.check(); // restore the default for later tests
 });
 
-test("Bahasa Melayu prompt: filler removed, Malay concise line", async ({
-  page,
-}) => {
-  await page.goto("/optimizer");
-  await page
-    .getByLabel("Original prompt")
-    .fill(
-      "Assalamualaikum! Boleh tak awak tolong terangkan apa itu fungsi async dalam Python? Sila berikan contoh yang mudah. Terima kasih banyak!",
-    );
-  await page.getByRole("button", { name: analyze }).click();
-
-  const results = page.getByRole("region", { name: "Optimization results" });
-  await expect(results).toContainText("Bahasa Melayu");
-  await page.getByRole("button", { name: "Clean" }).click();
-  const clean = page.getByTestId("result-text");
-  await expect(clean).toContainText("Terangkan apa itu fungsi async");
-  await expect(clean).toContainText("Jawab dengan ringkas.");
-  await expect(clean).not.toContainText("Sila");
-  await expect(clean).not.toContainText("Terima kasih");
-});
-
 test("works when opened as 127.0.0.1 instead of localhost", async ({
   page,
 }) => {
@@ -152,12 +131,12 @@ test("diff: an added line starts on its own line, not glued to the text", async 
   await page.goto("/optimizer");
   await page
     .getByLabel("Original prompt")
-    .fill("saya suka makan. saya suka minum\n");
+    .fill("cats like milk. dogs like bones\n");
   await page.getByRole("button", { name: analyze }).click();
   const diff = page.getByTestId("diff-view");
-  await expect(diff).toContainText("Jawab dengan ringkas.");
+  await expect(diff).toContainText("Be concise.");
 
-  // Measure where "saya" (line start) and "Jawab" are drawn.
+  // Measure where "cats" (line start) and "Be concise" are drawn.
   const layout = await diff.evaluate((root) => {
     const rectOf = (needle: string) => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -172,8 +151,8 @@ test("diff: an added line starts on its own line, not glued to the text", async 
       }
       return null;
     };
-    const first = rectOf("saya")!;
-    const added = rectOf("Jawab")!;
+    const first = rectOf("cats")!;
+    const added = rectOf("Be concise")!;
     return {
       firstLeft: first.left,
       firstTop: first.top,
@@ -194,36 +173,25 @@ test("optimizer validates empty and too-long input", async ({ page }) => {
   await expect(page.getByRole("button", { name: analyze })).toBeDisabled();
 });
 
-test("context selection: auto-split, upload, select", async ({ page }) => {
-  await page.goto("/context");
-  const doc = [
-    "# Async",
-    "Python async functions use async and await.",
-    "# Styling",
-    "CSS controls the layout of websites.",
-    "# Loops",
-    "Event loops schedule coroutines in Python.",
-  ].join("\n\n");
-  await page.locator("#context-blocks").fill(doc);
-  await page.getByRole("button", { name: "Split automatically" }).click();
-  await expect(page.getByText(/Split into \d+ block\(s\)/)).toBeVisible();
+test("relevance: off-topic sentence flagged, rules protected, nothing removed", async ({
+  page,
+}) => {
+  await page.goto("/optimizer");
+  await page
+    .getByLabel("Original prompt")
+    .fill(
+      "Explain how Python decorators work with a simple example.\n\nBy the way, my cat is called Milo and he loves sleeping on my keyboard.\n\nKeep the answer under 150 words.",
+    );
+  await page.getByRole("button", { name: analyze }).click();
 
-  await page.getByTestId("context-file").setInputFiles({
-    name: "notes.md",
-    mimeType: "text/markdown",
-    buffer: Buffer.from(
-      "Python async functions use await.\n\nCSS controls layout.\n\nPython event loops run tasks.",
-    ),
+  const panel = page.getByRole("region", {
+    name: "Sentences vs. the main instruction",
   });
-  await expect(page.getByText(/Loaded “notes.md” as/)).toBeVisible();
-
-  await page.getByRole("button", { name: /Select relevant context/ }).click();
-  await expect(
-    page.getByRole("region", { name: "Context Savings" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Final Optimized Prompt" }),
-  ).toContainText("USER QUERY");
+  await expect(panel).toContainText("Explain how Python decorators work");
+  await expect(panel).toContainText("2 protected");
+  await expect(panel).toContainText("1 to review");
+  await expect(panel.locator(".similarity-list")).toContainText("Milo");
+  await expect(page.getByTestId("result-text")).toContainText("Milo");
 });
 
 const devLoginSkip = [
@@ -421,7 +389,7 @@ test("pages fit a phone screen without horizontal scrolling", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const route of ["/", "/optimizer", "/context", "/signin"]) {
+  for (const route of ["/", "/optimizer", "/signin"]) {
     await page.goto(route);
     const overflow = await page.evaluate(
       () =>

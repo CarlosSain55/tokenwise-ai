@@ -5,16 +5,6 @@ import { clampPercent } from "../format";
 import { isHistoryRecord } from "../../features/history/storage";
 
 describe("describeError", () => {
-  it("explains the mandatory budget conflict", () => {
-    const message = describeError(409, {
-      code: "MANDATORY_BUDGET_INSUFFICIENT",
-      mandatory_tokens_required: 12,
-      token_budget: 5,
-    });
-    expect(message).toContain("12 tokens");
-    expect(message).toContain("from 5");
-  });
-
   it("uses structured messages, strings and validation errors", () => {
     expect(
       describeError(401, { code: "LOGIN_REQUIRED", message: "Sign in." }),

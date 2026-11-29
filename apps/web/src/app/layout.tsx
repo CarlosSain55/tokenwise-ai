@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     template: "%s · TokenWise AI",
   },
   description:
-    "Compress prompts, select relevant context within a token budget, and see exactly how many tokens and dollars you save.",
+    "Compress prompts, spot off-topic sentences, and see exactly how many tokens and dollars you save.",
 };
 
 export const viewport: Viewport = {

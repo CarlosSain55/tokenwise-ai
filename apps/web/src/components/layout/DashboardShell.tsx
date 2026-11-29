@@ -5,7 +5,6 @@ import { UserMenu } from "./UserMenu";
 import {
   ArrowUpRight,
   ChartNoAxesCombined,
-  Layers3,
   ChevronRight,
   Clock3,
   LayoutDashboard,
@@ -17,7 +16,6 @@ import { isAdminRequest } from "@/lib/admin";
 const navigation = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard, admin: true },
   { href: "/optimizer", label: "Prompt Optimizer", icon: Sparkles },
-  { href: "/context", label: "Context Selection", icon: Layers3 },
   { href: "/history", label: "History", icon: Clock3, admin: true },
 ];
 

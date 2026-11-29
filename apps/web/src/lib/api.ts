@@ -33,9 +33,6 @@ export class ApiError extends Error {
 export function describeError(status: number, detail: unknown): string {
   if (detail && typeof detail === "object" && !Array.isArray(detail)) {
     const d = detail as Record<string, unknown>;
-    if (d.code === "MANDATORY_BUDGET_INSUFFICIENT") {
-      return `Mandatory context requires ${d.mandatory_tokens_required} tokens. Increase the budget from ${d.token_budget}.`;
-    }
     if (typeof d.message === "string") return d.message;
   }
   if (typeof detail === "string") return detail;

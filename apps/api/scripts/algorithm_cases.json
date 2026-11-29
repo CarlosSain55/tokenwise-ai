@@ -1,0 +1,262 @@
+[
+  {
+    "id": "dedup-adjacent-line",
+    "technique": "deduplication",
+    "title": "Adjacent duplicate line is removed (safe level)",
+    "level": "safe",
+    "prompt": "Write a Python function that sorts a list.\nUse type hints.\nUse type hints.",
+    "expect": {
+      "count": { "Use type hints.": 1 },
+      "contains": ["Write a Python function that sorts a list."],
+      "rules": ["adjacent_duplicate_lines"]
+    }
+  },
+  {
+    "id": "dedup-repeated-line",
+    "technique": "deduplication",
+    "title": "A line repeated later in the prompt is removed",
+    "level": "balanced",
+    "prompt": "Write a short poem about the ocean.\nKeep the tone calm and hopeful.\nMention the moon once.\nKeep the tone calm and hopeful.",
+    "expect": {
+      "count": { "Keep the tone calm and hopeful.": 1 },
+      "contains": ["Mention the moon once."],
+      "rules": ["repeated_lines"]
+    }
+  },
+  {
+    "id": "dedup-repeated-sentence",
+    "technique": "deduplication",
+    "title": "A sentence repeated inside a paragraph is removed",
+    "level": "balanced",
+    "prompt": "Summarize the meeting notes below. Focus on decisions and owners. Focus on decisions and owners.\n\nNotes: The team agreed to ship on Friday. Dana owns the release checklist.",
+    "expect": {
+      "count": { "Focus on decisions and owners.": 1 },
+      "contains": ["Dana owns the release checklist."],
+      "rules": ["repeated_sentences"]
+    }
+  },
+  {
+    "id": "dedup-filler",
+    "technique": "deduplication",
+    "title": "Politeness and filler phrases are removed, the task is kept",
+    "level": "balanced",
+    "prompt": "Hello! Could you please explain what a database index is? Basically, I would like you to use a simple example. Thank you so much!",
+    "expect": {
+      "not_contains": ["Hello", "please", "Basically", "Thank you"],
+      "contains": ["database index", "simple example"],
+      "rules": ["filler_phrases"],
+      "min_reduction": 30
+    }
+  },
+  {
+    "id": "dedup-wordy",
+    "technique": "deduplication",
+    "title": "Wordy phrases are replaced by shorter equivalents",
+    "level": "balanced",
+    "prompt": "In order to pass the audit, list the controls we need. Due to the fact that the deadline is close, prioritize them.",
+    "expect": {
+      "not_contains": ["In order to", "Due to the fact that"],
+      "contains": ["To pass the audit", "Because the deadline is close"],
+      "rules": ["wordy_phrases"]
+    }
+  },
+  {
+    "id": "dedup-whitespace",
+    "technique": "deduplication",
+    "title": "Repeated spaces and extra blank lines are trimmed",
+    "level": "safe",
+    "prompt": "Translate this sentence into French:   Good morning,    everyone.\n\n\n\nKeep it formal.",
+    "expect": {
+      "contains": ["Good morning, everyone.", "Keep it formal."],
+      "not_contains": ["   ", "\n\n\n"],
+      "rules": ["whitespace"]
+    }
+  },
+  {
+    "id": "dedup-safe-keeps-filler",
+    "technique": "deduplication",
+    "title": "Safe level does not touch wording",
+    "level": "safe",
+    "prompt": "Please explain recursion with an example. Thank you!",
+    "expect": { "unchanged": true }
+  },
+  {
+    "id": "dedup-structure-kept",
+    "technique": "deduplication",
+    "title": "Short structural labels that repeat are kept",
+    "level": "balanced",
+    "prompt": "Classify each review as positive or negative.\nExample:\nGreat product, fast delivery.\nExample:\nBroke after two days.",
+    "expect": { "count": { "Example:": 2 } }
+  },
+  {
+    "id": "jaccard-near-duplicate",
+    "technique": "jaccard",
+    "title": "Near-duplicate line (word subset, Jaccard >= 0.6) is removed at aggressive level",
+    "level": "aggressive",
+    "prompt": "Write the answer in plain English.\nList three risks of the plan.\nWrite the answer in English.",
+    "expect": {
+      "contains": ["Write the answer in plain English.", "List three risks of the plan."],
+      "not_contains": ["Write the answer in English."],
+      "rules": ["near_duplicate_lines"]
+    }
+  },
+  {
+    "id": "jaccard-negation-guard",
+    "technique": "jaccard",
+    "title": "Lines with opposite meaning are never merged, even when similar",
+    "level": "aggressive",
+    "prompt": "Do not use external libraries in the code.\nUse external libraries in the code.",
+    "expect": {
+      "unchanged": true,
+      "no_rules": ["near_duplicate_lines"]
+    }
+  },
+  {
+    "id": "jaccard-hint-only",
+    "technique": "jaccard",
+    "title": "Very similar lines are reported as a hint at balanced level, not removed",
+    "level": "balanced",
+    "prompt": "Summarize the report in three bullet points.\nSummarize the report in three short bullet points.",
+    "expect": {
+      "contains": [
+        "Summarize the report in three bullet points.",
+        "Summarize the report in three short bullet points."
+      ],
+      "similar": [{ "lines": [1, 2], "method": "lexical", "opposite": false }]
+    }
+  },
+  {
+    "id": "embedding-paraphrase-hint",
+    "technique": "embeddings",
+    "title": "Paraphrased lines with no word overlap are found by meaning",
+    "level": "balanced",
+    "requires_semantic": true,
+    "prompt": "Write the answer in English.\nRespond using the English language.",
+    "expect": {
+      "contains": ["Write the answer in English.", "Respond using the English language."],
+      "similar": [{ "lines": [1, 2], "method": "semantic", "opposite": false }]
+    }
+  },
+  {
+    "id": "embedding-opposite-meaning",
+    "technique": "embeddings",
+    "title": "Embeddings rate opposite rules as similar; the negation check flags the risk",
+    "level": "aggressive",
+    "requires_semantic": true,
+    "prompt": "Allow external libraries.\nDo not allow external libraries.",
+    "expect": {
+      "unchanged": true,
+      "similar": [{ "lines": [1, 2], "method": "semantic", "opposite": true }]
+    }
+  },
+  {
+    "id": "bm25-off-topic",
+    "technique": "bm25",
+    "title": "Off-topic sentence is flagged; instruction and rule are protected",
+    "level": "balanced",
+    "prompt": "Explain how Python decorators work with a simple example.\n\nBy the way, my cat is called Milo and he loves sleeping on my keyboard.\n\nKeep the answer under 150 words.",
+    "expect": {
+      "contains": ["Milo"],
+      "flagged": ["my cat is called Milo"],
+      "not_flagged": ["Explain how Python decorators work", "Keep the answer under 150 words."],
+      "roles": {
+        "Explain how Python decorators work": "instruction",
+        "Keep the answer under 150 words.": "constraint"
+      }
+    }
+  },
+  {
+    "id": "bm25-context-related",
+    "technique": "bm25",
+    "title": "Background data that shares words with the task is not flagged",
+    "level": "balanced",
+    "prompt": "Write a SQL query that lists customers who placed orders in 2024.\n\nThe customers table has id and name. The orders table has customer_id and order_date.\n\nMy favourite football team won the league yesterday.",
+    "expect": {
+      "flagged": ["My favourite football team"],
+      "not_flagged": ["The customers table has id and name.", "The orders table has customer_id"]
+    }
+  },
+  {
+    "id": "bm25-continues-topic",
+    "technique": "bm25",
+    "title": "A sentence continuing a related paragraph is kept as related",
+    "level": "balanced",
+    "prompt": "Summarize the article below in two sentences.\n\nArticle: Remote work has grown rapidly since 2020. Many companies now offer hybrid schedules, and employees report better balance.",
+    "expect": {
+      "not_flagged": ["Article: Remote work has grown", "Many companies now offer hybrid schedules"]
+    }
+  },
+  {
+    "id": "bm25-question-instruction",
+    "technique": "bm25",
+    "title": "A question is detected as the instruction; an unrelated aside is flagged",
+    "level": "balanced",
+    "prompt": "What are the main causes of inflation?\n\nI just bought a new bicycle for my sister.",
+    "expect": {
+      "roles": { "What are the main causes of inflation?": "instruction" },
+      "flagged": ["I just bought a new bicycle"]
+    }
+  },
+  {
+    "id": "constraint-code-block",
+    "technique": "constraints",
+    "title": "Fenced code is never modified, even with duplicates and filler inside",
+    "level": "aggressive",
+    "prompt": "Please review this code for bugs.\n\n```python\n# please keep this comment\nprint('hi')\nprint('hi')\n```\n\nThank you!",
+    "expect": {
+      "contains": ["```python\n# please keep this comment\nprint('hi')\nprint('hi')\n```"],
+      "not_contains": ["Thank you"]
+    }
+  },
+  {
+    "id": "constraint-inline-code",
+    "technique": "constraints",
+    "title": "Inline code spans are never modified",
+    "level": "aggressive",
+    "prompt": "Please rename `please_wait()` to `wait()` in order to simplify the API.",
+    "expect": {
+      "contains": ["`please_wait()`", "`wait()`", "to simplify the API"],
+      "not_contains": ["in order to"]
+    }
+  },
+  {
+    "id": "constraint-no-token-increase",
+    "technique": "constraints",
+    "title": "A prompt with nothing to remove is returned unchanged",
+    "level": "aggressive",
+    "prompt": "List the planets of the solar system in order from the sun.",
+    "expect": { "unchanged": true }
+  },
+  {
+    "id": "constraint-negation-kept",
+    "technique": "constraints",
+    "title": "Rules with negation survive every level",
+    "level": "aggressive",
+    "prompt": "Write a product description for a desk lamp.\nDo not mention the price.\nNever use exclamation marks.",
+    "expect": {
+      "contains": ["Do not mention the price.", "Never use exclamation marks."],
+      "roles": {
+        "Do not mention the price.": "constraint",
+        "Never use exclamation marks.": "constraint"
+      }
+    }
+  },
+  {
+    "id": "constraint-concise-skipped",
+    "technique": "constraints",
+    "title": "Concise line is not added when the prompt already sets a length",
+    "level": "balanced",
+    "concise_answer": true,
+    "prompt": "Explain DNS in under 50 words.",
+    "expect": { "not_contains": ["Be concise."], "no_rules": ["concise_instruction"] }
+  },
+  {
+    "id": "constraint-concise-added",
+    "technique": "constraints",
+    "title": "Concise line is added when the prompt sets no length",
+    "level": "balanced",
+    "concise_answer": true,
+    "prompt": "Explain how DNS resolution works.",
+    "expect": { "contains": ["Be concise."], "rules": ["concise_instruction"] }
+  }
+]

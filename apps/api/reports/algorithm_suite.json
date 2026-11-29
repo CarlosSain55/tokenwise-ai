@@ -1,0 +1,1021 @@
+{
+  "generated_at": "2026-11-29 14:28 UTC",
+  "model": "gpt-4o-mini",
+  "semantic": true,
+  "summary": {
+    "cases": 23,
+    "passed": 23,
+    "failed": 0,
+    "skipped": 0,
+    "checks": 118,
+    "checks_passed": 118,
+    "original_tokens": 490,
+    "optimized_tokens": 437,
+    "average_reduction_when_saved": 24.94
+  },
+  "techniques": {
+    "deduplication": {
+      "label": "Rule-based deduplication",
+      "cases": 8,
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    "jaccard": {
+      "label": "Jaccard similarity",
+      "cases": 3,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    "embeddings": {
+      "label": "Sentence-embedding cosine similarity",
+      "cases": 2,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "bm25": {
+      "label": "BM25 relevance",
+      "cases": 4,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    "constraints": {
+      "label": "Constraint validation",
+      "cases": 6,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "bm25": {
+    "true_positives": 3,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "true_negatives": 6,
+    "precision": 100.0,
+    "recall": 100.0
+  },
+  "results": [
+    {
+      "id": "dedup-adjacent-line",
+      "technique": "deduplication",
+      "title": "Adjacent duplicate line is removed (safe level)",
+      "level": "safe",
+      "status": "passed",
+      "original_tokens": 17,
+      "optimized_tokens": 13,
+      "reduction_percentage": 23.53,
+      "duration_ms": 255.2,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "17 -> 13"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Write a Python function that sorts a list.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "'Use type hints.' appears 1x",
+          "passed": true,
+          "detail": "found 1x"
+        },
+        {
+          "name": "rule adjacent_duplicate_lines applied",
+          "passed": true,
+          "detail": "applied: ['adjacent_duplicate_lines']"
+        }
+      ],
+      "prompt": "Write a Python function that sorts a list.\nUse type hints.\nUse type hints.",
+      "optimized_text": "Write a Python function that sorts a list.\nUse type hints.",
+      "skip_reason": ""
+    },
+    {
+      "id": "dedup-repeated-line",
+      "technique": "deduplication",
+      "title": "A line repeated later in the prompt is removed",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 27,
+      "optimized_tokens": 20,
+      "reduction_percentage": 25.93,
+      "duration_ms": 12.9,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "27 -> 20"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Mention the moon once.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "'Keep the tone calm and hopeful.' appears 1x",
+          "passed": true,
+          "detail": "found 1x"
+        },
+        {
+          "name": "rule repeated_lines applied",
+          "passed": true,
+          "detail": "applied: ['repeated_lines']"
+        }
+      ],
+      "prompt": "Write a short poem about the ocean.\nKeep the tone calm and hopeful.\nMention the moon once.\nKeep the tone calm and hopeful.",
+      "optimized_text": "Write a short poem about the ocean.\nKeep the tone calm and hopeful.\nMention the moon once.",
+      "skip_reason": ""
+    },
+    {
+      "id": "dedup-repeated-sentence",
+      "technique": "deduplication",
+      "title": "A sentence repeated inside a paragraph is removed",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 36,
+      "optimized_tokens": 30,
+      "reduction_percentage": 16.67,
+      "duration_ms": 18.6,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "36 -> 30"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Dana owns the release checklist.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "'Focus on decisions and owners.' appears 1x",
+          "passed": true,
+          "detail": "found 1x"
+        },
+        {
+          "name": "rule repeated_sentences applied",
+          "passed": true,
+          "detail": "applied: ['repeated_sentences']"
+        }
+      ],
+      "prompt": "Summarize the meeting notes below. Focus on decisions and owners. Focus on decisions and owners.\n\nNotes: The team agreed to ship on Friday. Dana owns the release checklist.",
+      "optimized_text": "Summarize the meeting notes below. Focus on decisions and owners.\n\nNotes: The team agreed to ship on Friday. Dana owns the release checklist.",
+      "skip_reason": ""
+    },
+    {
+      "id": "dedup-filler",
+      "technique": "deduplication",
+      "title": "Politeness and filler phrases are removed, the task is kept",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 29,
+      "optimized_tokens": 12,
+      "reduction_percentage": 58.62,
+      "duration_ms": 6.0,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "29 -> 12"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'database index'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'simple example'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "removes 'Hello'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "removes 'please'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "removes 'Basically'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "removes 'Thank you'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "rule filler_phrases applied",
+          "passed": true,
+          "detail": "applied: ['filler_phrases']"
+        },
+        {
+          "name": "saves >= 30% tokens",
+          "passed": true,
+          "detail": "saved 58.62%"
+        }
+      ],
+      "prompt": "Hello! Could you please explain what a database index is? Basically, I would like you to use a simple example. Thank you so much!",
+      "optimized_text": "Explain what a database index is? Use a simple example.",
+      "skip_reason": ""
+    },
+    {
+      "id": "dedup-wordy",
+      "technique": "deduplication",
+      "title": "Wordy phrases are replaced by shorter equivalents",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 26,
+      "optimized_tokens": 20,
+      "reduction_percentage": 23.08,
+      "duration_ms": 6.5,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "26 -> 20"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'To pass the audit'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Because the deadline is close'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "removes 'In order to'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "removes 'Due to the fact that'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "rule wordy_phrases applied",
+          "passed": true,
+          "detail": "applied: ['wordy_phrases']"
+        }
+      ],
+      "prompt": "In order to pass the audit, list the controls we need. Due to the fact that the deadline is close, prioritize them.",
+      "optimized_text": "To pass the audit, list the controls we need. Because the deadline is close, prioritize them.",
+      "skip_reason": ""
+    },
+    {
+      "id": "dedup-whitespace",
+      "technique": "deduplication",
+      "title": "Repeated spaces and extra blank lines are trimmed",
+      "level": "safe",
+      "status": "passed",
+      "original_tokens": 17,
+      "optimized_tokens": 15,
+      "reduction_percentage": 11.76,
+      "duration_ms": 11.9,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "17 -> 15"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Good morning, everyone.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Keep it formal.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "removes '   '",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "removes '\\n\\n\\n'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "rule whitespace applied",
+          "passed": true,
+          "detail": "applied: ['whitespace']"
+        }
+      ],
+      "prompt": "Translate this sentence into French:   Good morning,    everyone.\n\n\n\nKeep it formal.",
+      "optimized_text": "Translate this sentence into French: Good morning, everyone.\n\nKeep it formal.",
+      "skip_reason": ""
+    },
+    {
+      "id": "dedup-safe-keeps-filler",
+      "technique": "deduplication",
+      "title": "Safe level does not touch wording",
+      "level": "safe",
+      "status": "passed",
+      "original_tokens": 10,
+      "optimized_tokens": 10,
+      "reduction_percentage": 0.0,
+      "duration_ms": 5.5,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "10 -> 10"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "prompt left unchanged",
+          "passed": true,
+          "detail": ""
+        }
+      ],
+      "prompt": "Please explain recursion with an example. Thank you!",
+      "optimized_text": "Please explain recursion with an example. Thank you!",
+      "skip_reason": ""
+    },
+    {
+      "id": "dedup-structure-kept",
+      "technique": "deduplication",
+      "title": "Short structural labels that repeat are kept",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 25,
+      "optimized_tokens": 25,
+      "reduction_percentage": 0.0,
+      "duration_ms": 13.2,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "25 -> 25"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "'Example:' appears 2x",
+          "passed": true,
+          "detail": "found 2x"
+        }
+      ],
+      "prompt": "Classify each review as positive or negative.\nExample:\nGreat product, fast delivery.\nExample:\nBroke after two days.",
+      "optimized_text": "Classify each review as positive or negative.\nExample:\nGreat product, fast delivery.\nExample:\nBroke after two days.",
+      "skip_reason": ""
+    },
+    {
+      "id": "jaccard-near-duplicate",
+      "technique": "jaccard",
+      "title": "Near-duplicate line (word subset, Jaccard >= 0.6) is removed at aggressive level",
+      "level": "aggressive",
+      "status": "passed",
+      "original_tokens": 20,
+      "optimized_tokens": 14,
+      "reduction_percentage": 30.0,
+      "duration_ms": 5.7,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "20 -> 14"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Write the answer in plain English.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'List three risks of the plan.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "removes 'Write the answer in English.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "rule near_duplicate_lines applied",
+          "passed": true,
+          "detail": "applied: ['near_duplicate_lines']"
+        }
+      ],
+      "prompt": "Write the answer in plain English.\nList three risks of the plan.\nWrite the answer in English.",
+      "optimized_text": "Write the answer in plain English.\nList three risks of the plan.",
+      "skip_reason": ""
+    },
+    {
+      "id": "jaccard-negation-guard",
+      "technique": "jaccard",
+      "title": "Lines with opposite meaning are never merged, even when similar",
+      "level": "aggressive",
+      "status": "passed",
+      "original_tokens": 16,
+      "optimized_tokens": 16,
+      "reduction_percentage": 0.0,
+      "duration_ms": 11.5,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "16 -> 16"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "prompt left unchanged",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "rule near_duplicate_lines not applied",
+          "passed": true,
+          "detail": ""
+        }
+      ],
+      "prompt": "Do not use external libraries in the code.\nUse external libraries in the code.",
+      "optimized_text": "Do not use external libraries in the code.\nUse external libraries in the code.",
+      "skip_reason": ""
+    },
+    {
+      "id": "jaccard-hint-only",
+      "technique": "jaccard",
+      "title": "Very similar lines are reported as a hint at balanced level, not removed",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 21,
+      "optimized_tokens": 21,
+      "reduction_percentage": 0.0,
+      "duration_ms": 7.8,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "21 -> 21"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Summarize the report in three bullet points.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Summarize the report in three short bullet points.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "lexical hint for lines 1-2",
+          "passed": true,
+          "detail": "score 0.875, opposite risk False"
+        }
+      ],
+      "prompt": "Summarize the report in three bullet points.\nSummarize the report in three short bullet points.",
+      "optimized_text": "Summarize the report in three bullet points.\nSummarize the report in three short bullet points.",
+      "skip_reason": ""
+    },
+    {
+      "id": "embedding-paraphrase-hint",
+      "technique": "embeddings",
+      "title": "Paraphrased lines with no word overlap are found by meaning",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 12,
+      "optimized_tokens": 12,
+      "reduction_percentage": 0.0,
+      "duration_ms": 10.1,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "12 -> 12"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Write the answer in English.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Respond using the English language.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "semantic hint for lines 1-2",
+          "passed": true,
+          "detail": "score 0.883, opposite risk False"
+        }
+      ],
+      "prompt": "Write the answer in English.\nRespond using the English language.",
+      "optimized_text": "Write the answer in English.\nRespond using the English language.",
+      "skip_reason": ""
+    },
+    {
+      "id": "embedding-opposite-meaning",
+      "technique": "embeddings",
+      "title": "Embeddings rate opposite rules as similar; the negation check flags the risk",
+      "level": "aggressive",
+      "status": "passed",
+      "original_tokens": 10,
+      "optimized_tokens": 10,
+      "reduction_percentage": 0.0,
+      "duration_ms": 5.5,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "10 -> 10"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "prompt left unchanged",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "semantic hint for lines 1-2 (opposite meaning flagged)",
+          "passed": true,
+          "detail": "score 0.9145, opposite risk True"
+        }
+      ],
+      "prompt": "Allow external libraries.\nDo not allow external libraries.",
+      "optimized_text": "Allow external libraries.\nDo not allow external libraries.",
+      "skip_reason": ""
+    },
+    {
+      "id": "bm25-off-topic",
+      "technique": "bm25",
+      "title": "Off-topic sentence is flagged; instruction and rule are protected",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 35,
+      "optimized_tokens": 35,
+      "reduction_percentage": 0.0,
+      "duration_ms": 18.4,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "35 -> 35"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Milo'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "flags 'my cat is called Milo' as off-topic",
+          "passed": true,
+          "detail": "role: low_relevance"
+        },
+        {
+          "name": "does not flag 'Explain how Python decorators work'",
+          "passed": true,
+          "detail": "role: instruction"
+        },
+        {
+          "name": "does not flag 'Keep the answer under 150 words.'",
+          "passed": true,
+          "detail": "role: constraint"
+        },
+        {
+          "name": "'Explain how Python decorators work' is instruction",
+          "passed": true,
+          "detail": "role: instruction"
+        },
+        {
+          "name": "'Keep the answer under 150 words.' is constraint",
+          "passed": true,
+          "detail": "role: constraint"
+        }
+      ],
+      "prompt": "Explain how Python decorators work with a simple example.\n\nBy the way, my cat is called Milo and he loves sleeping on my keyboard.\n\nKeep the answer under 150 words.",
+      "optimized_text": "Explain how Python decorators work with a simple example.\n\nBy the way, my cat is called Milo and he loves sleeping on my keyboard.\n\nKeep the answer under 150 words.",
+      "skip_reason": ""
+    },
+    {
+      "id": "bm25-context-related",
+      "technique": "bm25",
+      "title": "Background data that shares words with the task is not flagged",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 42,
+      "optimized_tokens": 42,
+      "reduction_percentage": 0.0,
+      "duration_ms": 21.1,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "42 -> 42"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "flags 'My favourite football team' as off-topic",
+          "passed": true,
+          "detail": "role: low_relevance"
+        },
+        {
+          "name": "does not flag 'The customers table has id and name.'",
+          "passed": true,
+          "detail": "role: related"
+        },
+        {
+          "name": "does not flag 'The orders table has customer_id'",
+          "passed": true,
+          "detail": "role: related"
+        }
+      ],
+      "prompt": "Write a SQL query that lists customers who placed orders in 2024.\n\nThe customers table has id and name. The orders table has customer_id and order_date.\n\nMy favourite football team won the league yesterday.",
+      "optimized_text": "Write a SQL query that lists customers who placed orders in 2024.\n\nThe customers table has id and name. The orders table has customer_id and order_date.\n\nMy favourite football team won the league yesterday.",
+      "skip_reason": ""
+    },
+    {
+      "id": "bm25-continues-topic",
+      "technique": "bm25",
+      "title": "A sentence continuing a related paragraph is kept as related",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 35,
+      "optimized_tokens": 35,
+      "reduction_percentage": 0.0,
+      "duration_ms": 17.8,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "35 -> 35"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "does not flag 'Article: Remote work has grown'",
+          "passed": true,
+          "detail": "role: related"
+        },
+        {
+          "name": "does not flag 'Many companies now offer hybrid schedules'",
+          "passed": true,
+          "detail": "role: related"
+        }
+      ],
+      "prompt": "Summarize the article below in two sentences.\n\nArticle: Remote work has grown rapidly since 2020. Many companies now offer hybrid schedules, and employees report better balance.",
+      "optimized_text": "Summarize the article below in two sentences.\n\nArticle: Remote work has grown rapidly since 2020. Many companies now offer hybrid schedules, and employees report better balance.",
+      "skip_reason": ""
+    },
+    {
+      "id": "bm25-question-instruction",
+      "technique": "bm25",
+      "title": "A question is detected as the instruction; an unrelated aside is flagged",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 18,
+      "optimized_tokens": 18,
+      "reduction_percentage": 0.0,
+      "duration_ms": 12.4,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "18 -> 18"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "flags 'I just bought a new bicycle' as off-topic",
+          "passed": true,
+          "detail": "role: low_relevance"
+        },
+        {
+          "name": "'What are the main causes of inflation?' is instruction",
+          "passed": true,
+          "detail": "role: instruction"
+        }
+      ],
+      "prompt": "What are the main causes of inflation?\n\nI just bought a new bicycle for my sister.",
+      "optimized_text": "What are the main causes of inflation?\n\nI just bought a new bicycle for my sister.",
+      "skip_reason": ""
+    },
+    {
+      "id": "constraint-code-block",
+      "technique": "constraints",
+      "title": "Fenced code is never modified, even with duplicates and filler inside",
+      "level": "aggressive",
+      "status": "passed",
+      "original_tokens": 29,
+      "optimized_tokens": 24,
+      "reduction_percentage": 17.24,
+      "duration_ms": 5.3,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "29 -> 24"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "code blocks unchanged",
+          "passed": true,
+          "detail": "1/1 blocks identical"
+        },
+        {
+          "name": "keeps \"```python\\n# please keep this comment\\nprint('hi')\\nprint('hi')\\n```\"",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "removes 'Thank you'",
+          "passed": true,
+          "detail": ""
+        }
+      ],
+      "prompt": "Please review this code for bugs.\n\n```python\n# please keep this comment\nprint('hi')\nprint('hi')\n```\n\nThank you!",
+      "optimized_text": "Review this code for bugs.\n\n```python\n# please keep this comment\nprint('hi')\nprint('hi')\n```",
+      "skip_reason": ""
+    },
+    {
+      "id": "constraint-inline-code",
+      "technique": "constraints",
+      "title": "Inline code spans are never modified",
+      "level": "aggressive",
+      "status": "passed",
+      "original_tokens": 17,
+      "optimized_tokens": 14,
+      "reduction_percentage": 17.65,
+      "duration_ms": 0.2,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "17 -> 14"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps '`please_wait()`'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps '`wait()`'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'to simplify the API'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "removes 'in order to'",
+          "passed": true,
+          "detail": ""
+        }
+      ],
+      "prompt": "Please rename `please_wait()` to `wait()` in order to simplify the API.",
+      "optimized_text": "Rename `please_wait()` to `wait()` to simplify the API.",
+      "skip_reason": ""
+    },
+    {
+      "id": "constraint-no-token-increase",
+      "technique": "constraints",
+      "title": "A prompt with nothing to remove is returned unchanged",
+      "level": "aggressive",
+      "status": "passed",
+      "original_tokens": 13,
+      "optimized_tokens": 13,
+      "reduction_percentage": 0.0,
+      "duration_ms": 0.1,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "13 -> 13"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "prompt left unchanged",
+          "passed": true,
+          "detail": ""
+        }
+      ],
+      "prompt": "List the planets of the solar system in order from the sun.",
+      "optimized_text": "List the planets of the solar system in order from the sun.",
+      "skip_reason": ""
+    },
+    {
+      "id": "constraint-negation-kept",
+      "technique": "constraints",
+      "title": "Rules with negation survive every level",
+      "level": "aggressive",
+      "status": "passed",
+      "original_tokens": 21,
+      "optimized_tokens": 21,
+      "reduction_percentage": 0.0,
+      "duration_ms": 7.6,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "21 -> 21"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Do not mention the price.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Never use exclamation marks.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "'Do not mention the price.' is constraint",
+          "passed": true,
+          "detail": "role: constraint"
+        },
+        {
+          "name": "'Never use exclamation marks.' is constraint",
+          "passed": true,
+          "detail": "role: constraint"
+        }
+      ],
+      "prompt": "Write a product description for a desk lamp.\nDo not mention the price.\nNever use exclamation marks.",
+      "optimized_text": "Write a product description for a desk lamp.\nDo not mention the price.\nNever use exclamation marks.",
+      "skip_reason": ""
+    },
+    {
+      "id": "constraint-concise-skipped",
+      "technique": "constraints",
+      "title": "Concise line is not added when the prompt already sets a length",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 8,
+      "optimized_tokens": 8,
+      "reduction_percentage": 0.0,
+      "duration_ms": 0.1,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "8 -> 8"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "removes 'Be concise.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "rule concise_instruction not applied",
+          "passed": true,
+          "detail": ""
+        }
+      ],
+      "prompt": "Explain DNS in under 50 words.",
+      "optimized_text": "Explain DNS in under 50 words.",
+      "skip_reason": ""
+    },
+    {
+      "id": "constraint-concise-added",
+      "technique": "constraints",
+      "title": "Concise line is added when the prompt sets no length",
+      "level": "balanced",
+      "status": "passed",
+      "original_tokens": 6,
+      "optimized_tokens": 9,
+      "reduction_percentage": -50.0,
+      "duration_ms": 6.0,
+      "checks": [
+        {
+          "name": "tokens never increase",
+          "passed": true,
+          "detail": "6 -> 6"
+        },
+        {
+          "name": "output not empty",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "keeps 'Be concise.'",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "rule concise_instruction applied",
+          "passed": true,
+          "detail": "applied: ['concise_instruction']"
+        }
+      ],
+      "prompt": "Explain how DNS resolution works.",
+      "optimized_text": "Explain how DNS resolution works.\n\nBe concise.",
+      "skip_reason": ""
+    }
+  ]
+}

@@ -45,10 +45,7 @@ export function OptimizationResults({
           <div className="light-kicker">ACTUAL MEASUREMENT</div>
           <h2>Optimization results</h2>
         </div>
-        <span>
-          Measured with {result.model} tokenizer ·{" "}
-          {result.language === "ms" ? "Bahasa Melayu" : "English"}
-        </span>
+        <span>Measured with {result.model} tokenizer</span>
       </div>
       <MetricGrid
         metrics={[

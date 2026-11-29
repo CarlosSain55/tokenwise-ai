@@ -34,6 +34,14 @@ jobs:
         run: ruff format --check app tests migrations
       - name: Tests (SQLite)
         run: pytest -q
+      - name: Algorithm test suite (report)
+        run: python scripts/algorithm_suite.py --no-semantic
+      - name: Upload algorithm report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: algorithm-suite-report
+          path: apps/api/reports/algorithm_suite.*
       - name: Tests (PostgreSQL)
         run: |
           pip install pgserver

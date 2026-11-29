@@ -64,6 +64,29 @@ class SimilarityFinding(BaseModel):
     opposite_meaning_risk: bool = False
 
 
+class SentenceRelevance(BaseModel):
+    """BM25 (+ embedding) relevance of one sentence to the prompt's instruction."""
+
+    line: int  # 1-based line in the optimized text
+    text: str
+    # instruction / constraint are protected; low_relevance is a review hint only.
+    role: Literal["instruction", "constraint", "related", "low_relevance"]
+    reason: Literal[
+        "instruction", "constraint", "shared_words", "similar_meaning", "continues_topic", "none"
+    ]
+    bm25_score: float
+    semantic_score: float | None = None
+
+
+class RelevanceAnalysis(BaseModel):
+    """Which sentences serve the main instruction. Nothing is removed automatically."""
+
+    instruction: str
+    method: Literal["lexical", "hybrid"]
+    sentences: list[SentenceRelevance]
+    low_relevance_count: int
+
+
 class AppliedChange(BaseModel):
     rule: str
     description: str
@@ -82,8 +105,6 @@ class OptimizationResponse(BaseModel):
     removed_lines: int
     model: str
     level: Level
-    # Detected prompt language: "en" (English) or "ms" (Bahasa Melayu).
-    language: Literal["en", "ms"] = "en"
     strategy: str
     changes: list[AppliedChange]
     # Concise-answer instruction (opt-in): whether it was added and what it cost.
@@ -91,3 +112,5 @@ class OptimizationResponse(BaseModel):
     concise_instruction_tokens: int = 0
     warnings: list[str]
     similarity_matches: list[SimilarityFinding]
+    # None when the prompt has fewer than two sentences to compare.
+    relevance: RelevanceAnalysis | None = None

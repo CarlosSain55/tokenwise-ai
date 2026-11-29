@@ -67,10 +67,10 @@ class Settings(BaseSettings):
     # Without a key, Claude models are listed as unavailable. Text is sent to Anthropic.
     anthropic_api_key: str | None = None
 
-    # --- Meaning-based ranking (optional: pip install ".[semantic]") ---
+    # --- Meaning-based similarity (optional: pip install ".[semantic]") ---
     semantic_ranking: bool = True
     semantic_model: str = "BAAI/bge-small-en-v1.5"
-    # Cosine similarity at/above which a block counts as relevant to the query.
+    # Cosine similarity at/above which a sentence counts as related to the instruction.
     semantic_relevance_threshold: float = Field(default=0.62, ge=0, le=1)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")

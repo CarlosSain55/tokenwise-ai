@@ -25,26 +25,23 @@ tokenwise-ai/
 │   │   │   │   ├── jaccard.py        line similarity (advisory)
 │   │   │   │   ├── semantic.py       optional local embeddings (fastembed)
 │   │   │   │   ├── bm25.py           word-based relevance ranking
-│   │   │   │   ├── ranking.py        BM25 or hybrid BM25 + embeddings
-│   │   │   │   ├── token_budget.py   budgeted selection + mandatory blocks
-│   │   │   │   ├── composer.py       final prompt assembly
-│   │   │   │   └── quality.py        coverage diagnostics
+│   │   │   │   ├── relevance.py      sentence relevance to the instruction (BM25 +
+│   │   │   │   │                     embeddings), instruction/constraint protection
+│   │   │   │   └── brevity.py        opt-in concise-answer line
 │   │   │   ├── features/         One folder per API feature
-│   │   │   │   ├── optimization/ router.py → service.py → schemas.py
-│   │   │   │   └── context/      router.py → service.py → schemas.py
+│   │   │   │   └── optimization/ router.py → service.py → schemas.py
 │   │   │   ├── middleware/       Request-size and rate limiting (pure ASGI)
 │   │   │   └── db/               SQLAlchemy tables (analysis_runs, users, user_runs),
 │   │   │                         metrics.py, users.py, migrate.py
 │   │   ├── migrations/           Alembic migrations (run automatically at startup)
 │   │   ├── tests/                pytest suite
-│   │   └── scripts/              benchmark_haco.py → reports/
+│   │   └── scripts/              evaluate_quality.py (LLM-judged evaluation)
 │   └── web/                      Next.js frontend
 │       └── src/
 │           ├── auth.ts           Auth.js config (Google, GitHub, local dev login)
 │           ├── app/              Routes only (thin pages) + /signin, /api/auth, /api/token
 │           ├── features/<name>/  components/, api.ts, types.ts
 │           │   ├── optimizer/    Prompt Optimizer
-│           │   ├── context/      Context Selection
 │           │   ├── history/      Browser-local history (storage.ts, useHistory.ts)
 │           │   └── landing/      Marketing page
 │           ├── components/       Shared UI
@@ -55,7 +52,6 @@ tokenwise-ai/
 │           ├── lib/session.tsx   Sign-in state (AuthProvider, useAuth)
 │           ├── lib/apiToken.ts   Short-lived API token cache
 │           ├── lib/diff.ts       Word-level Myers diff (undo per edit)
-│           ├── lib/chunk.ts      Document auto-split
 │           ├── lib/              api.ts (fetch + errors), models.ts, format.ts
 │           ├── styles/           CSS, imported in order by app/globals.css
 │           └── (e2e/, playwright.config.ts, vitest.config.mts: tests)
@@ -82,12 +78,10 @@ verifies it and finds/creates the `users` row. Guests send no token.
 1. **Optimizer** – `POST /api/v1/optimization/analyze` (`level`: safe | balanced |
    aggressive): count tokens → compress prose (code untouched) → keep the original if
    no tokens were saved → list applied changes → report similar lines (words, and
-   meaning when embeddings are installed, flagging possible opposite meanings).
-2. **Context selection** – `POST /api/v1/context/select` (`ranking`: auto | lexical |
-   hybrid): reserve mandatory blocks (409 if they exceed the budget) → rank blocks →
-   add relevant blocks greedily while they fit (exact recount for local tokenizers;
-   per-block planning + one exact check for Claude) → compose prompts → diagnostics.
-3. Both endpoints record **token counts only** in `analysis_runs`; `GET /api/v1/stats`
+   meaning when embeddings are installed, flagging possible opposite meanings) → score
+   each sentence against the main instruction with BM25 (+ embeddings), protecting
+   instructions and rule sentences, and flag low-relevance sentences for review.
+2. The endpoint records **token counts only** in `analysis_runs`; `GET /api/v1/stats`
    returns aggregates.
 
 ## Scope
@@ -98,7 +92,7 @@ lines. It returns the original if tokens did not go down. Opposite instructions
 OpenAI/Copilot GPT models, Anthropic's API for Claude (opt-in, needs a key).
 
 Embeddings measure topic, not polarity, and the default small model struggles with very
-short queries; meaning-based results are used for ranking and hints, never for deleting.
+short queries; meaning-based results are used for hints only, never for deleting.
 
 ## Security
 
@@ -115,5 +109,6 @@ short queries; meaning-based results are used for ranking and hints, never for d
 
 1. Exact deduplication + model-appropriate token counting (done).
 2. Jaccard similarity suggestions, human review required (done, advisory).
-3. BM25 query-aware ranking + token-budget selection (done).
+3. BM25 sentence relevance to the main instruction, advisory (done).
+   (The earlier Context Selection tool was removed: the project focuses on prompt optimization.)
 4. Embedding-based suggestions; evaluations for quality, latency, and regression safety.
