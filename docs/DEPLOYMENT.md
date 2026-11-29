@@ -1,15 +1,24 @@
-# Putting TokenWise AI online (free)
+# Putting TokenWise AI online with Vercel (free)
 
-Three free services, one for each part:
+Both parts run on Vercel as **two projects from the same GitHub repository**, plus a free
+PostgreSQL database:
 
-| Part | Service | Free plan notes |
+| Part | Service | Vercel project settings |
 |---|---|---|
-| Database (PostgreSQL) | [Neon](https://neon.tech) | 0.5 GB; sleeps when idle, wakes in about 1 s |
-| API (`apps/api`) | [Render](https://render.com) | Sleeps after 15 min idle; the first request then takes about 30–60 s |
-| Website (`apps/web`) | [Vercel](https://vercel.com) | Hobby plan |
+| Database (PostgreSQL) | [Neon](https://neon.tech) | 0.5 GB free; wakes in about 1 s |
+| API (`apps/api`) | [Vercel](https://vercel.com), Python function | Root Directory `apps/api` |
+| Website (`apps/web`) | Vercel, Next.js | Root Directory `apps/web` |
 
-All three deploy from a GitHub repository, so push the project to GitHub first (a private
-repository is fine). Never commit `.env` or `.env.local`; they are git-ignored.
+The repository already contains the Vercel settings:
+
+- `apps/api/vercel.json` sends every URL to the Python function `apps/api/api/index.py`
+  (the FastAPI app). Dependencies come from `apps/api/requirements.txt`.
+- `apps/web/vercel.json` installs with npm 11 (npm 10 cannot resolve this dependency tree).
+
+On Vercel the API runs **without sentence embeddings** (the model is too large for a
+serverless function): similar-line hints and BM25 relevance use words only.
+
+Never commit `.env` or `.env.local`; they are git-ignored.
 
 ---
 
@@ -28,57 +37,82 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 
 1. Create a project and copy the **connection string**, for example
    `postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require`.
-2. Keep `?sslmode=require` at the end. The API converts `postgres://` and `postgresql://`
-   to the right driver by itself, and creates its tables on first start (migrations run
-   automatically).
+   Keep `?sslmode=require` at the end.
+2. Create the tables once from your computer (in `apps/api`):
 
-## 3. API: Render
+   ```powershell
+   $env:DATABASE_URL = "postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require"
+   .\.venv\Scripts\python.exe -c "from app.db.migrate import upgrade_to_head; upgrade_to_head()"
+   Remove-Item Env:DATABASE_URL
+   ```
 
-1. **New → Blueprint**, then pick the repository. Render reads [`render.yaml`](../render.yaml)
-   and creates the `tokenwise-api` service.
-2. Fill in the values it asks for:
+   The API also runs migrations when it starts, but doing it once here means the first
+   request never waits for it.
+
+## 3. API: Vercel project 1
+
+1. On vercel.com: **Add New → Project**, import `tokenwise-ai`.
+2. **Root Directory:** `apps/api`. **Framework Preset:** Other. Leave the build and
+   output settings empty.
+3. **Environment Variables:**
 
    | Variable | Value |
    |---|---|
-   | `DATABASE_URL` | the Neon connection string |
-   | `CORS_ORIGINS` | your website URL, e.g. `https://tokenwise.vercel.app` (no trailing slash). Leave a placeholder until step 4, then come back. |
+   | `ENVIRONMENT` | `production` |
+   | `DATABASE_URL` | the Neon connection string (**required**: without it the API tries to write a SQLite file, which fails on Vercel) |
+   | `CORS_ORIGINS` | your website URL, e.g. `https://tokenwise-web.vercel.app` (no trailing slash). Put a placeholder like `https://example.com` for now; you update it in step 5. |
    | `API_TOKEN_SECRET` | Secret A |
    | `ADMIN_EMAILS` | the email you sign in with (Google/GitHub). Comma-separate several. |
+   | `TRUST_PROXY_HEADERS` | `true` |
+   | `SEMANTIC_RANKING` | `false` |
 
-3. Deploy, then open `https://<your-api>.onrender.com/api/v1/health/ready`. It should
+4. **Deploy.** Then open `https://<your-api>.vercel.app/api/v1/health/ready`. It should
    show `"status": "ok"`.
 
-`render.yaml` already sets `ENVIRONMENT=production`. In production the API **refuses to
-start** with unsafe settings, and the Render log says why:
+With `ENVIRONMENT=production` the API **refuses to start** with unsafe settings and the
+Vercel function log (**Deployment → Logs**) says why:
 
 - `CORS_ORIGINS` is empty or not `https://`;
 - `API_TOKEN_SECRET` is shorter than 32 characters;
 - `RATE_LIMIT_BACKEND=redis` without `REDIS_URL`.
 
-It also logs warnings, for example for SQLite or an empty `ADMIN_EMAILS`.
+**Rate limits (optional):** each Vercel instance counts requests separately. For one shared
+limit, create a free Redis database at [Upstash](https://upstash.com) and add
+`RATE_LIMIT_BACKEND=redis` and `REDIS_URL=rediss://...`.
 
-## 4. Website: Vercel
+## 4. Website: Vercel project 2
 
-1. **Add New → Project**, import the repository, and set **Root Directory** to `apps/web`.
-2. Environment variables:
+1. **Add New → Project** again and import the **same** repository.
+2. **Root Directory:** `apps/web`. Vercel detects Next.js. Keep "Include files outside
+   the root directory" switched on (the default): the install runs from the repository root.
+3. **Environment Variables:**
 
    | Variable | Value |
    |---|---|
-   | `NEXT_PUBLIC_API_URL` | `https://<your-api>.onrender.com` (no trailing slash) |
+   | `NEXT_PUBLIC_API_URL` | `https://<your-api>.vercel.app` from step 3 (no trailing slash) |
    | `AUTH_SECRET` | Secret B |
    | `API_TOKEN_SECRET` | Secret A (same as the API) |
-   | `ADMIN_EMAILS` | the same list as on Render |
-   | `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` | from step 5 (optional) |
-   | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | from step 5 (optional) |
+   | `ADMIN_EMAILS` | the same list as the API |
+   | `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` | from step 6 (optional) |
+   | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | from step 6 (optional) |
 
    Do **not** set `AUTH_DEV_LOGIN`. The name-only developer login never works in
    production builds anyway.
-3. Deploy. Copy the site URL into the API's `CORS_ORIGINS` on Render (step 3), and Render
-   redeploys by itself.
+4. **Deploy.**
 
-`NEXT_PUBLIC_API_URL` is baked in at build time, so redeploy the website after you change it.
+`NEXT_PUBLIC_API_URL` is baked in at build time: redeploy the website after you change it.
 
-## 5. Sign-in (needed for the admin pages)
+## 5. Connect the two
+
+1. Copy the website's URL (e.g. `https://tokenwise-web.vercel.app`).
+2. In the **API** project: Settings → Environment Variables → set `CORS_ORIGINS` to it.
+3. API project → Deployments → latest → **Redeploy** (environment changes apply only to
+   new deployments).
+
+If you later add a custom domain to the website, add it to `CORS_ORIGINS` too
+(comma-separated) and redeploy the API.
+
+## 6. Sign-in (needed for the admin pages)
 
 Without sign-in everyone is a guest: the optimizer works, but nobody can
 open **Overview** or **History**. To use them, set up at least one provider:
@@ -90,9 +124,9 @@ open **Overview** or **History**. To use them, set up at least one provider:
   (Web application).
   - Authorized redirect URI: `https://<your-site>/api/auth/callback/google`
 
-Put the IDs and secrets into Vercel and redeploy.
+Put the IDs and secrets into the **website** project and redeploy it.
 
-## 6. Who can see what
+## 7. Who can see what
 
 | Page / endpoint | Guests and normal users | Admins (`ADMIN_EMAILS`) |
 |---|---|---|
@@ -100,33 +134,41 @@ Put the IDs and secrets into Vercel and redeploy.
 | Overview (`/dashboard`), History (`/history`) | "Page not found" (404); hidden from the menu | ✓ |
 | API `GET /api/v1/stats` | 401 / 403 | ✓ |
 
-Set the **same** `ADMIN_EMAILS` on Vercel and Render. Letter case does not matter.
+Set the **same** `ADMIN_EMAILS` in both projects. Letter case does not matter.
 
-## 7. Keep secrets secret
+## 8. Keep secrets secret
 
-- Secrets go **only** into the Render and Vercel dashboards, never into a file you commit.
+- Secrets go **only** into the Vercel dashboards, never into a file you commit.
   Only `.env.example` files (no values) are in git.
 - Only `NEXT_PUBLIC_API_URL` reaches visitors' browsers. Everything else (`AUTH_SECRET`,
   `API_TOKEN_SECRET`, `ADMIN_EMAILS`, OAuth secrets) stays on the server.
 - In production the API hides its interactive docs (`/docs`, `/openapi.json`) and its
-  server name, and errors show only a reference id. The details go to the Render log.
-- If a secret ever leaks, make a new one and replace it on both services.
+  server name, and errors show only a reference id. The details go to the function log.
+- If a secret ever leaks, make a new one and replace it in both projects.
 
-## 8. Check that it works
+## 9. Check that it works
 
-1. `https://<your-api>/api/v1/health/ready` shows `ok`.
-2. Open the site: the top bar shows **API online**. If the API was asleep, wait up to a
-   minute.
+1. `https://<your-api>.vercel.app/api/v1/health/ready` shows `ok`.
+2. Open the site: the top bar shows **API online**.
 3. Optimize the sample prompt.
 4. Sign in with your admin email: **Overview** and **History** appear in the menu.
 5. In a private window (as a guest), `/dashboard` shows "Page not found".
+
+Every push to `main` redeploys both projects automatically.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| Render log: `Refusing to start in production` | Read the listed problems and fix those variables |
-| Site says "Could not reach the TokenWise API" | Check `NEXT_PUBLIC_API_URL`, then redeploy the site; make sure `CORS_ORIGINS` exactly matches the site URL |
-| "Your session expired. Sign in again." | `API_TOKEN_SECRET` differs between Vercel and Render |
-| Signed in, but no Overview/History | Your sign-in email is not in `ADMIN_EMAILS` on Vercel (menu and pages) or on Render (statistics) |
+| API log: `Refusing to start in production` | Read the listed problems and fix those variables, then redeploy the API |
+| API returns 500 on every request | Check the function log; usually `DATABASE_URL` is missing or wrong |
+| Site says "Could not reach the TokenWise API" | Check `NEXT_PUBLIC_API_URL` and redeploy the site; make sure the API's `CORS_ORIGINS` exactly matches the site URL, then redeploy the API |
+| "Your session expired. Sign in again." | `API_TOKEN_SECRET` differs between the two projects |
+| Signed in, but no Overview/History | Your sign-in email is not in `ADMIN_EMAILS` in the website project (menu and pages) or the API project (statistics) |
 | `health/ready` says `database: unreachable` | Check the Neon connection string and `?sslmode=require` |
+| Website build fails during install | Make sure the Root Directory is `apps/web` and "Include files outside the root directory" is on |
+
+## Alternative: API on Render
+
+`render.yaml` still describes the API as a Render web service (New → Blueprint). Use the
+same environment variables as step 3; on the free plan it sleeps after 15 minutes idle.

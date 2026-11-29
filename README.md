@@ -96,6 +96,6 @@ apps/web/src/features/   UI features: components/, api.ts, types.ts
 apps/web/src/components/ shared layout + UI primitives
 ```
 
-**Put it online (free):** [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), step by step with Neon, Render and Vercel.
+**Put it online (free):** [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), step by step with Neon and Vercel (API and website).
 
 **Full documentation:** [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) covers usage, architecture, algorithms, API reference, configuration, deployment and troubleshooting. Also see `docs/architecture.md` (summary) and `docs/coding-standards.md` (conventions).

@@ -287,7 +287,8 @@ tokenwise-ai/
     ├── api/                    ── BACKEND (Python) ──
     │   ├── pyproject.toml      dependencies, extras, pytest + ruff config
     │   ├── requirements.txt    runtime deps for serverless hosts (Vercel)
-    │   ├── index.py            Vercel entry point (re-exports app.main:app)
+    │   ├── api/index.py        Vercel entry point (re-exports app.main:app)
+    │   ├── vercel.json         Vercel: route every URL to api/index.py
     │   ├── .env.example        configuration template
     │   ├── app/
     │   │   ├── main.py                 create_app(): middleware, handlers, routers
@@ -847,7 +848,7 @@ protection: it then fails 5 cases, so it does catch regressions.
 
 ## 11. Deployment
 
-**Step-by-step free setup (Neon + Render + Vercel): see [DEPLOYMENT.md](DEPLOYMENT.md).**
+**Step-by-step free setup (Neon + Vercel for the API and the website): see [DEPLOYMENT.md](DEPLOYMENT.md).**
 The website and the API deploy separately.
 
 | Part | Good hosts | Notes |
@@ -872,8 +873,8 @@ The website and the API deploy separately.
 
 ### 11.2 API on Vercel (serverless)
 
-- **Project root:** `apps/api`
-- **Entry point:** `index.py`
+- **Project root:** `apps/api` (Framework Preset: Other)
+- **Entry point:** `api/index.py`; `vercel.json` rewrites every URL to it
 - **Dependencies:** `requirements.txt` (the `semantic` extra is excluded; too large for
   serverless).
 - **Environment:**
@@ -883,8 +884,8 @@ The website and the API deploy separately.
     (e.g. Upstash).
   - `DATABASE_URL` pointing to a hosted database. SQLite on serverless is temporary.
 
-> `index.py` and `requirements.txt` have not been tested on a real Vercel deployment.
-> Check `/api/v1/health` after the first deploy.
+> Step-by-step setup with both projects on Vercel: [DEPLOYMENT.md](DEPLOYMENT.md).
+> Check `/api/v1/health/ready` after the first deploy.
 
 ### 11.3 Website on Vercel or Netlify
 
