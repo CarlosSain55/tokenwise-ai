@@ -27,6 +27,15 @@ dev = ["pytest>=8,<10", "httpx>=0.27,<1", "ruff>=0.9,<1", "pip-audit>=2.7,<3"]
 # Run the test suite against a real temporary PostgreSQL (scripts/test_postgres.py).
 postgres-tests = ["pgserver>=0.1,<1"]
 
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+# Only the `app` package is installable; migrations/, reports/, scripts/ and tests/
+# are project folders, not packages (automatic discovery refuses the flat layout).
+[tool.setuptools.packages.find]
+include = ["app*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
