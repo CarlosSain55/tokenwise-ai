@@ -15,8 +15,10 @@ The repository already contains the Vercel settings:
   (the FastAPI app). Dependencies come from `apps/api/requirements.txt`.
 - `apps/web/vercel.json` installs with npm 11 (npm 10 cannot resolve this dependency tree).
 
-On Vercel the API runs **without sentence embeddings** (the model is too large for a
-serverless function): similar-line hints and BM25 relevance use words only.
+**All five algorithms work exactly as they do locally**, including sentence embeddings.
+The embedding library makes the API about 330 MB, within Vercel's 500 MB limit for
+Python functions. The model (~65 MB) downloads on the first request of each new instance
+into the temporary folder, so that request takes about 5–10 s; later requests are fast.
 
 Never commit `.env` or `.env.local`; they are git-ignored.
 
@@ -64,10 +66,14 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
    | `API_TOKEN_SECRET` | Secret A |
    | `ADMIN_EMAILS` | the email you sign in with (Google/GitHub). Comma-separate several. |
    | `TRUST_PROXY_HEADERS` | `true` |
-   | `SEMANTIC_RANKING` | `false` |
+   | `HF_TOKEN` | optional: a free read token from huggingface.co/settings/tokens, for faster and rate-limit-free model downloads |
+
+   Do **not** set `SEMANTIC_RANKING=false`: that would switch embeddings off.
 
 4. **Deploy.** Then open `https://<your-api>.vercel.app/api/v1/health/ready`. It should
    show `"status": "ok"`.
+5. Optimize a prompt once on the website (step 4). The **Relevance** panel title should say
+   **BM25 + EMBEDDINGS**: that confirms embeddings are running.
 
 With `ENVIRONMENT=production` the API **refuses to start** with unsafe settings and the
 Vercel function log (**Deployment → Logs**) says why:
@@ -150,7 +156,8 @@ Set the **same** `ADMIN_EMAILS` in both projects. Letter case does not matter.
 
 1. `https://<your-api>.vercel.app/api/v1/health/ready` shows `ok`.
 2. Open the site: the top bar shows **API online**.
-3. Optimize the sample prompt.
+3. Optimize the sample prompt. The first request after a quiet period can take 5–10 s
+   (model download); the Relevance panel says **BM25 + EMBEDDINGS**.
 4. Sign in with your admin email: **Overview** and **History** appear in the menu.
 5. In a private window (as a guest), `/dashboard` shows "Page not found".
 
@@ -167,8 +174,10 @@ Every push to `main` redeploys both projects automatically.
 | Signed in, but no Overview/History | Your sign-in email is not in `ADMIN_EMAILS` in the website project (menu and pages) or the API project (statistics) |
 | `health/ready` says `database: unreachable` | Check the Neon connection string and `?sslmode=require` |
 | Website build fails during install | Make sure the Root Directory is `apps/web` and "Include files outside the root directory" is on |
+| Relevance panel says only "BM25" | Embeddings could not load: check the API function log, and that `SEMANTIC_RANKING` is not set to `false` |
 
 ## Alternative: API on Render
 
-`render.yaml` still describes the API as a Render web service (New → Blueprint). Use the
-same environment variables as step 3; on the free plan it sleeps after 15 minutes idle.
+`render.yaml` still describes the API as a Render web service (New → Blueprint). Note that
+it switches embeddings **off** (`SEMANTIC_RANKING=false`) because the free plan's 512 MB of
+memory is too small for the model, and it sleeps after 15 minutes idle. Prefer Vercel.

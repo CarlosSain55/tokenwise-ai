@@ -1,6 +1,7 @@
 # Runtime dependencies for serverless hosts like Vercel
-# (mirrors pyproject.toml + the claude and redis extras).
-# fastembed (semantic ranking) is left out: too large for serverless bundles.
+# (mirrors pyproject.toml + the claude, redis and semantic extras).
+# fastembed keeps sentence embeddings on, so every algorithm works the same online.
+# Linux install is ~330 MB, within Vercel's 500 MB limit for Python functions.
 fastapi>=0.115,<1
 uvicorn[standard]>=0.30,<1
 sqlalchemy>=2.0,<3
@@ -12,3 +13,4 @@ alembic>=1.13,<2
 pyjwt>=2.9,<3
 anthropic>=1,<2
 redis>=5,<7
+fastembed>=0.5,<1

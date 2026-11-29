@@ -4,8 +4,8 @@
   "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
   "functions": {
     "api/index.py": {
-      "maxDuration": 30,
-      "excludeFiles": "{tests/**,reports/**,scripts/**,*.db,.env*}"
+      "maxDuration": 60,
+      "excludeFiles": "{tests/**,reports/**,scripts/**,**/__pycache__/**,*.db,.env*}"
     }
   }
 }

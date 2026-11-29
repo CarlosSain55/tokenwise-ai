@@ -875,8 +875,9 @@ The website and the API deploy separately.
 
 - **Project root:** `apps/api` (Framework Preset: Other)
 - **Entry point:** `api/index.py`; `vercel.json` rewrites every URL to it
-- **Dependencies:** `requirements.txt` (the `semantic` extra is excluded; too large for
-  serverless).
+- **Dependencies:** `requirements.txt`, including `fastembed`, so embeddings work as
+  locally (~330 MB installed; Vercel allows 500 MB for Python). The model downloads to the
+  temporary folder on each new instance's first request (`api/index.py` sets the cache paths).
 - **Environment:**
   - `CORS_ORIGINS`
   - `TRUST_PROXY_HEADERS=true`
